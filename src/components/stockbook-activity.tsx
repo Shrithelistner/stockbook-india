@@ -1,13 +1,13 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { DebouncedSearchInput } from "@/components/debounced-search-input";
 import { ArrowUp, ChevronLeft, ChevronRight, Clock3, History, Search, Sparkles } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
-import { formatIndianNumber } from "@/lib/stockbook";
+import { formatIndianNumber, formatIndianDate } from "@/lib/stockbook";
 import type { WorkspaceSearch } from "@/lib/stockbook-search";
 import { SavedViews } from "@/components/stockbook-workspace";
 import type { SavedView } from "@/components/stockbook-workspace";
@@ -32,8 +32,10 @@ export function ActivityWorkspace({ search, onSearchChange }: ActivityProps) {
   });
   const history = useQuery({
     queryKey: ["stockbook", "activity", search],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
-      let request = supabase.from("activity_log").select("*", { count: "exact" });
+      // old_values is never displayed here, so skip transferring it.
+      let request = supabase.from("activity_log").select("id,entity_type,action,actor_id,new_values,created_at", { count: "exact" });
       if (search.category !== "all") request = request.eq("entity_type", search.category);
       if (search.status !== "all") request = request.eq("action", search.status);
       if (search.q.trim()) request = request.ilike("entity_type", `%${search.q.trim().replace(/[%_,()]/g, "")}%`);
@@ -51,7 +53,7 @@ export function ActivityWorkspace({ search, onSearchChange }: ActivityProps) {
 
     <section className="stockbook-surface overflow-hidden rounded-2xl border border-border bg-card">
       <div className="grid gap-3 border-b border-border/75 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-5">
-        <label className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="h-10 pl-9 text-xs" placeholder="Search record type…" aria-label="Search activity by record type" value={search.q} onChange={(event) => onSearchChange({ q: event.target.value, page: 1 })} /></label>
+        <label className="relative"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><DebouncedSearchInput className="h-10 pl-9 text-xs" placeholder="Search record type…" aria-label="Search activity by record type" value={search.q} onCommit={(q) => onSearchChange({ q, page: 1 })} /></label>
         <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap"><Select value={search.category} onValueChange={(value) => onSearchChange({ category: value, page: 1 })}><SelectTrigger aria-label="Filter by record type" className="h-9 text-[11px] sm:w-[155px]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All record types</SelectItem><SelectItem value="items">Items</SelectItem><SelectItem value="customers">Customers</SelectItem><SelectItem value="suppliers">Suppliers</SelectItem><SelectItem value="salesmen">Sales team</SelectItem><SelectItem value="cities">Cities</SelectItem><SelectItem value="states">States</SelectItem></SelectContent></Select><Select value={search.status} onValueChange={(value) => onSearchChange({ status: value, page: 1 })}><SelectTrigger aria-label="Filter by change" className="h-9 text-[11px] sm:w-[145px]"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="all">All changes</SelectItem><SelectItem value="create">Records added</SelectItem><SelectItem value="update">Records updated</SelectItem></SelectContent></Select><Button variant="outline" size="sm" className="col-span-2 h-9 sm:col-span-1" onClick={() => onSearchChange({ direction: search.direction === "asc" ? "desc" : "asc", page: 1 })}>{search.direction === "asc" ? <ChevronLeft className="size-3.5" /> : <ChevronRight className="size-3.5" />}<span className="text-[10px]">{search.direction === "asc" ? "Oldest first" : "Newest first"}</span></Button><div className="col-span-2 flex justify-end sm:col-span-1"><SavedViews entity="activity" savedViews={savedViews.data ?? []} loading={savedViews.isLoading} search={search} onApply={(view) => applyActivityView(view, onSearchChange)} onSaved={() => void savedViews.refetch()} open={saveOpen} onOpenChange={setSaveOpen} /></div></div>
       </div>
       {history.isLoading ? <div className="space-y-3 p-5">{[1, 2, 3, 4].map((row) => <div key={row} className="h-14 animate-pulse rounded-lg bg-muted" />)}</div> : history.isError ? <Alert className="m-5"><AlertDescription>Your activity history couldn't load just now. Refresh to try again.</AlertDescription></Alert> : history.data?.rows.length ? <div className="divide-y divide-border/70">{history.data.rows.map((entry) => <ActivityRow key={entry.id} entry={entry} />)}</div> : <div className="flex min-h-[300px] flex-col items-center justify-center px-6 text-center"><span className="mb-4 flex size-12 items-center justify-center rounded-2xl bg-secondary text-muted-foreground"><History className="size-5" /></span><p className="font-display text-base font-bold">A clean slate.</p><p className="mt-2 max-w-xs text-xs leading-relaxed text-muted-foreground">When a record is added or updated, you’ll find a clear entry here.</p></div>}
@@ -61,12 +63,12 @@ export function ActivityWorkspace({ search, onSearchChange }: ActivityProps) {
   </div>;
 }
 
-function ActivityRow({ entry }: { entry: { id: string; entity_type: string; action: string; actor_id: string; old_values: unknown; new_values: unknown; created_at: string } }) {
+function ActivityRow({ entry }: { entry: { id: string; entity_type: string; action: string; actor_id: string; new_values: unknown; created_at: string } }) {
   const values = entry.new_values !== null && typeof entry.new_values === "object" && !Array.isArray(entry.new_values) ? entry.new_values as Record<string, unknown> : {};
   const name = typeof values["name"] === "string" ? values["name"] : "a record";
   const entityTitle = entry.entity_type === "salesmen" ? "sales team member" : entry.entity_type === "cities" ? "city" : entry.entity_type === "states" ? "state" : entry.entity_type.slice(0, -1);
   const created = entry.action === "create";
-  return <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-4 sm:px-6"><span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${created ? "bg-primary/10 text-primary" : "bg-gold-soft text-gold-deep"}`}>{created ? <CirclePlusIcon /> : <ArrowUp className="size-4" />}</span><div className="min-w-0"><p className="truncate text-xs"><span className="font-semibold">{created ? "Added" : "Updated"}</span> <span className="text-muted-foreground">{entityTitle}</span> <span className="font-medium">{name}</span></p><p className="mt-1 truncate text-[10px] text-muted-foreground">{created ? "New record added to your workspace" : "Record details changed"}</p></div><time className="shrink-0 text-right text-[9px] leading-relaxed text-muted-foreground sm:text-[10px]">{new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(entry.created_at))}</time></div>;
+  return <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-4 sm:px-6"><span className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${created ? "bg-primary/10 text-primary" : "bg-gold-soft text-gold-deep"}`}>{created ? <CirclePlusIcon /> : <ArrowUp className="size-4" />}</span><div className="min-w-0"><p className="truncate text-xs"><span className="font-semibold">{created ? "Added" : "Updated"}</span> <span className="text-muted-foreground">{entityTitle}</span> <span className="font-medium">{name}</span></p><p className="mt-1 truncate text-[10px] text-muted-foreground">{created ? "New record added to your workspace" : "Record details changed"}</p></div><time className="shrink-0 text-right text-[9px] leading-relaxed text-muted-foreground sm:text-[10px]">{formatIndianDate(entry.created_at, "dateTime")}</time></div>;
 }
 
 function CirclePlusIcon() {

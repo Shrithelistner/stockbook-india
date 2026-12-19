@@ -9,7 +9,9 @@ import { formatIndianNumber, formatRupees, formatUnit } from "@/lib/stockbook";
 import type { Tables } from "@/integrations/supabase/types";
 
 type ItemRow = Tables<"items"> & { current_stock?: number };
-type LogRow = Tables<"activity_log">;
+type LogRow = Pick<Tables<"activity_log">, "id" | "action" | "entity_type" | "created_at">;
+
+const mediumDate = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" });
 
 async function loadOverview(userId: string) {
   const [statsResponse, itemsResponse, customersResponse, suppliersResponse, salesmenResponse, activityResponse, profileResponse] = await Promise.all([
@@ -18,7 +20,7 @@ async function loadOverview(userId: string) {
     supabase.from("customers").select("id", { count: "exact", head: true }).is("deleted_at", null),
     supabase.from("suppliers").select("id", { count: "exact", head: true }).is("deleted_at", null),
     supabase.from("salesmen").select("id", { count: "exact", head: true }).is("deleted_at", null),
-    supabase.from("activity_log").select("*").order("created_at", { ascending: false }).limit(5),
+    supabase.from("activity_log").select("id,action,entity_type,created_at").order("created_at", { ascending: false }).limit(5),
     supabase.from("profiles").select("preferences").eq("user_id", userId).maybeSingle(),
   ]);
   const error = statsResponse.error ?? itemsResponse.error ?? customersResponse.error ?? suppliersResponse.error ?? salesmenResponse.error ?? activityResponse.error ?? profileResponse.error;
@@ -113,5 +115,5 @@ function QuickLink({ href, icon, label, detail }: { href: "/items" | "/customers
 function ActivityPreview({ entry }: { entry: LogRow }) {
   const action = entry.action === "create" ? "added" : "updated";
   const label = entry.entity_type === "salesmen" ? "a teammate" : `a ${entry.entity_type.slice(0, -1)}`;
-  return <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-5 py-3 sm:px-6"><span className="flex size-8 items-center justify-center rounded-full bg-primary/10 text-primary"><CirclePlus className="size-4" /></span><p className="min-w-0 truncate text-xs"><span className="font-semibold">{action.charAt(0).toUpperCase() + action.slice(1)}</span> {label}</p><time className="shrink-0 text-[10px] text-muted-foreground">{new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(entry.created_at))}</time></div>;
+  return <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-5 py-3 sm:px-6"><span className="flex size-8 items-center justify-center rounded-full bg-primary/10 text-primary"><CirclePlus className="size-4" /></span><p className="min-w-0 truncate text-xs"><span className="font-semibold">{action.charAt(0).toUpperCase() + action.slice(1)}</span> {label}</p><time className="shrink-0 text-[10px] text-muted-foreground">{mediumDate.format(new Date(entry.created_at))}</time></div>;
 }
