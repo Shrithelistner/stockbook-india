@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Archive, ArrowDown, ArrowDownWideNarrow, ArrowUp, ArrowUpDown, BadgeCheck, Boxes, ChevronDown, ChevronLeft, ChevronRight, CirclePlus, Clock3, Eye, Filter, MapPin, PackageOpen, Pencil, Phone, Plus, Search, SlidersHorizontal, Sparkles, Store, Tag, UsersRound } from "lucide-react";
 import { toast } from "sonner";
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { DebouncedSearchInput } from "@/components/debounced-search-input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -30,6 +31,9 @@ type Props = { entity: StockbookEntity; search: WorkspaceSearch; onSearchChange:
 
 const database = supabase as unknown as SupabaseClient;
 const PAGE_SIZE = 25;
+const mediumDate = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" });
+const longDate = new Intl.DateTimeFormat("en-IN", { dateStyle: "long" });
+const dateTime = new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" });
 
 const titleIcons: Record<StockbookEntity, ReactNode> = {
   items: <Boxes className="size-[21px]" />,
@@ -121,6 +125,8 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
 
   const list = useQuery({
     queryKey: ["stockbook", "records", entity, search],
+    // Keep the current rows on screen while the next page/filter loads.
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       const table = entity === "items" ? "items_catalogue" : entity;
       let request = database.from(table).select("*", { count: "exact" });
@@ -155,6 +161,7 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
   const locationOptions = useQuery({
     queryKey: ["stockbook", "locations", "form-options"],
     enabled: entity === "customers" || entity === "suppliers",
+    staleTime: 5 * 60_000,
     queryFn: async (): Promise<LocationOptions> => {
       const [states, cities, salesmen] = await Promise.all([
         database.from("states").select("id,name").is("deleted_at", null).order("name").limit(250),
@@ -170,6 +177,7 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
   const categories = useQuery({
     queryKey: ["stockbook", "item-categories"],
     enabled: entity === "items",
+    staleTime: 5 * 60_000,
     queryFn: async () => {
       const { data, error } = await database.from("items").select("category").is("deleted_at", null).order("category").limit(500);
       if (error) throw error;
@@ -196,6 +204,16 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
     },
   });
 
+  const activeSalesmen = useQuery({
+    queryKey: ["stockbook", "records", "salesmen", "active-count"],
+    enabled: entity === "salesmen",
+    queryFn: async () => {
+      const { count, error } = await database.from("salesmen").select("id", { count: "exact", head: true }).eq("is_active", true).is("deleted_at", null);
+      if (error) throw error;
+      return count ?? 0;
+    },
+  });
+
   const saveRecord = useMutation({
     mutationFn: async ({ values, record }: { values: FormValues; record: EntityRecord | null }) => {
       const payload = payloadFor(entity, values);
@@ -216,10 +234,7 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
     },
     onSuccess: async (_data, variables) => {
       toast.success(variables.record ? `${meta.singular} updated.` : `${meta.singular} added to your records.`);
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "records", entity] });
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "overview"] });
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "activity"] });
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "item-categories"] });
+      void invalidateAfterChange();
       if (variables.record) {
         const updatedRecord = { ...variables.record, ...payloadFor(entity, variables.values) } as EntityRecord;
         if (entity === "items") {
@@ -242,8 +257,7 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
       toast.success(`${meta.singular} archived. It has not been permanently deleted.`);
       setDrawerOpen(false);
       setSelected(null);
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "records", entity] });
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "overview"] });
+      await invalidateAfterChange();
     },
     onError: () => toast.error(`We couldn't archive this ${meta.singular.toLowerCase()}. Please try again.`),
   });
@@ -257,11 +271,18 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
       toast.success(`${meta.singular} restored to your active records.`);
       setDrawerOpen(false);
       setSelected(null);
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "records", entity] });
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "overview"] });
+      await invalidateAfterChange();
     },
     onError: () => toast.error(`We couldn't restore this ${meta.singular.toLowerCase()}. Please try again.`),
   });
+
+  async function invalidateAfterChange() {
+    const keys: string[][] = [["records", entity], ["overview"], ["activity"], ["detail", entity]];
+    if (entity === "items") keys.push(["low-stock-count"], ["item-categories"]);
+    // Salesmen appear in the customer form's dropdown.
+    if (entity === "salesmen") keys.push(["locations", "form-options"]);
+    await Promise.all(keys.map((key) => queryClient.invalidateQueries({ queryKey: ["stockbook", ...key] })));
+  }
 
   const pageCount = Math.max(1, Math.ceil((list.data?.count ?? 0) / PAGE_SIZE));
   const shownRange = list.data?.count ? `${formatIndianNumber((search.page - 1) * PAGE_SIZE + 1)}–${formatIndianNumber(Math.min(search.page * PAGE_SIZE, list.data.count))}` : "0";
@@ -326,13 +347,13 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
         {entity === "items" && <MiniStat label="LOW-STOCK ITEMS" value={lowStockCount.isLoading ? "—" : formatIndianNumber(lowStockCount.data ?? 0)} icon={<PackageOpen className="size-4" />} warning />}
         {(entity === "customers" || entity === "suppliers") && <MiniStat label="MANAGED CITIES" value={formatIndianNumber(locationData?.cities.length ?? 0)} icon={<MapPin className="size-4" />} />}
         {entity === "items" && <MiniStat label="ON THIS PAGE" value={list.isLoading ? "—" : formatIndianNumber(list.data?.rows.length ?? 0)} icon={<Boxes className="size-4" />} />}
-        {entity === "salesmen" && <MiniStat label="ACTIVE ON TEAM" value={list.isLoading ? "—" : formatIndianNumber(list.data?.rows.filter((row) => row["is_active"] === true).length ?? 0)} icon={<BadgeCheck className="size-4" />} />}
+        {entity === "salesmen" && <MiniStat label="ACTIVE ON TEAM" value={activeSalesmen.isLoading ? "—" : formatIndianNumber(activeSalesmen.data ?? 0)} icon={<BadgeCheck className="size-4" />} />}
       </div>
 
       <section className="stockbook-surface overflow-hidden rounded-2xl border border-border bg-card">
         <div className="border-b border-border/75 p-4 sm:p-5">
           <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 lg:flex lg:items-center lg:justify-between">
-            <label className="relative min-w-0"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><Input className="h-10 w-full pl-9 text-xs sm:w-[min(100%,290px)]" placeholder={`Search ${meta.plural.toLowerCase()} by name…`} aria-label={`Search ${meta.plural.toLowerCase()} by name`} value={search.q} onChange={(event) => onSearchChange({ q: event.target.value, page: 1 })} /></label>
+            <label className="relative min-w-0"><Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" /><DebouncedSearchInput className="h-10 w-full pl-9 text-xs sm:w-[min(100%,290px)]" placeholder={`Search ${meta.plural.toLowerCase()} by name…`} aria-label={`Search ${meta.plural.toLowerCase()} by name`} value={search.q} onCommit={(q) => onSearchChange({ q, page: 1 })} /></label>
             <div className="flex min-w-0 items-center justify-end gap-2"><SavedViews entity={entity} savedViews={savedViews.data ?? []} loading={savedViews.isLoading} search={search} onApply={applySavedView} onSaved={() => void queryClient.invalidateQueries({ queryKey: ["stockbook", "saved-views", entity] })} open={saveViewOpen} onOpenChange={setSaveViewOpen} /><span className="hidden text-[10px] font-medium text-muted-foreground xl:inline">{activeFilters ? `${activeFilters} filter${activeFilters > 1 ? "s" : ""} on` : "All records"}</span></div>
           </div>
           <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
@@ -357,7 +378,7 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
                   <TableCell className="text-xs font-semibold">{formatRupees(calculateStockValue([{ opening_stock: asNumber(record["opening_stock"]), opening_cost: asNumber(record["opening_cost"]), current_stock: asNumber(record["current_stock"] ?? record["opening_stock"]), average_cost: asNumber(record["average_cost"] ?? record["opening_cost"]) }]))}</TableCell>
                   <TableCell>{record["is_low_stock"] === true ? <Badge variant="destructive" className="rounded-full text-[9px]">Low stock</Badge> : <Badge variant={record["is_active"] ? "default" : "secondary"} className="rounded-full text-[9px]">{record["is_active"] ? "Active" : "Inactive"}</Badge>}</TableCell>
                 </> : <><TableCell className="text-xs"><span className="block max-w-[190px] truncate">{entity === "salesmen" ? asText(record["phone"]) || "No phone" : `${cityNames.get(asText(record["city_id"])) ?? "—"}${stateNames.has(asText(record["state_id"])) ? `, ${stateNames.get(asText(record["state_id"]))}` : ""}`}</span></TableCell>{entity !== "salesmen" && <TableCell className="text-[11px]">{entity === "customers" ? `${asText(record["credit_days"])} days` : asText(record["gstin"]) || <span className="text-muted-foreground">Not added</span>}</TableCell>}<TableCell><Badge variant={record["is_active"] === false ? "secondary" : "default"} className="rounded-full text-[9px]">{record["is_active"] === false ? "Inactive" : "Active"}</Badge></TableCell></>}
-                <TableCell className="pr-5 text-right text-[10px] text-muted-foreground sm:pr-6">{new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(record.created_at))}</TableCell>
+                <TableCell className="pr-5 text-right text-[10px] text-muted-foreground sm:pr-6">{mediumDate.format(new Date(record.created_at))}</TableCell>
               </TableRow>)}</TableBody>
             </Table>
             <div className="flex items-center justify-between border-t border-border/70 px-4 py-3 sm:px-6"><p className="text-[10px] text-muted-foreground">Showing <span className="font-semibold text-foreground">{shownRange}</span> of <span className="font-semibold text-foreground">{formatIndianNumber(list.data.count)}</span></p><div className="flex items-center gap-1.5"><span className="mr-2 hidden text-[10px] text-muted-foreground sm:inline">Page {search.page} of {pageCount}</span><Button variant="outline" size="icon-sm" aria-label="Previous page" disabled={search.page <= 1} onClick={() => onSearchChange({ page: Math.max(1, search.page - 1) })}><ChevronLeft className="size-4" /></Button><Button variant="outline" size="icon-sm" aria-label="Next page" disabled={search.page >= pageCount} onClick={() => onSearchChange({ page: Math.min(pageCount, search.page + 1) })}><ChevronRight className="size-4" /></Button></div></div>
@@ -369,14 +390,14 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
 
       <Sheet open={drawerOpen} onOpenChange={(open) => { setDrawerOpen(open); if (!open) { setEditing(false); setSelected(null); } }}>
         <SheetContent side="right" className="flex w-full max-w-[560px] flex-col overflow-y-auto p-0">
-          <SheetHeader className="border-b border-border/70 px-5 pb-4 pt-6 sm:px-7"><p className="text-[10px] font-bold tracking-[0.16em] text-primary">{editing ? selected ? "EDIT RECORD" : "NEW RECORD" : "RECORD DETAILS"}</p><SheetTitle className="truncate pr-8 font-display text-xl font-extrabold tracking-[-0.05em]">{editing ? selected ? `Edit ${meta.singular.toLowerCase()}` : `Add ${meta.singular.toLowerCase()}` : detailTitle}</SheetTitle><SheetDescription className="text-xs leading-relaxed">{editing ? `Add the details you need. Fields marked optional can be left blank.` : `Added ${selected ? new Intl.DateTimeFormat("en-IN", { dateStyle: "long" }).format(new Date(selected.created_at)) : ""}`}</SheetDescription></SheetHeader>
+          <SheetHeader className="border-b border-border/70 px-5 pb-4 pt-6 sm:px-7"><p className="text-[10px] font-bold tracking-[0.16em] text-primary">{editing ? selected ? "EDIT RECORD" : "NEW RECORD" : "RECORD DETAILS"}</p><SheetTitle className="truncate pr-8 font-display text-xl font-extrabold tracking-[-0.05em]">{editing ? selected ? `Edit ${meta.singular.toLowerCase()}` : `Add ${meta.singular.toLowerCase()}` : detailTitle}</SheetTitle><SheetDescription className="text-xs leading-relaxed">{editing ? `Add the details you need. Fields marked optional can be left blank.` : `Added ${selected ? longDate.format(new Date(selected.created_at)) : ""}`}</SheetDescription></SheetHeader>
           {editing ? <form onSubmit={submitRecord} className="flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-7">{renderEntityForm(entity, form, setField, locationData, selected !== null)}{entity === "items" && <ItemValuePreview form={form} />}<div className="pb-6 pt-2"><Button type="submit" disabled={saveRecord.isPending} className="w-full">{saveRecord.isPending ? "Saving…" : selected ? "Save changes" : `Add ${meta.singular.toLowerCase()}`}<ArrowUp className="size-3.5" /></Button>{selected && <Button type="button" variant="ghost" className="mt-2 w-full" onClick={() => setEditing(false)}>Cancel editing</Button>}</div></form> : selected ? <>
             <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-7">
               <div className="flex items-center gap-3 rounded-xl bg-secondary/55 p-4"><Avatar className="size-12 rounded-2xl"><AvatarFallback className="rounded-2xl bg-primary/10 text-sm font-bold text-primary">{selected.name.slice(0, 1).toUpperCase()}</AvatarFallback></Avatar><div className="min-w-0"><p className="truncate font-display text-sm font-bold">{selected.name}</p><p className="mt-0.5 truncate text-[11px] text-muted-foreground">{selected.deleted_at ? "Archived record" : entity === "items" ? asText(selected["category"]) || "Uncategorised" : asText(selected["phone"]) || "No phone number"}</p></div></div>
               {entity === "items" && <div className="grid grid-cols-2 gap-3"><DetailMetric label="REFERENCE PRICE (OPTIONAL)" value={formatOptionalRupees(selected["selling_price"])} /><DetailMetric label="CURRENT STOCK" value={`${formatIndianNumber(asNumber(selected["current_stock"] ?? selected["opening_stock"]))} ${formatUnit(asText(selected["unit"]), asNumber(selected["current_stock"] ?? selected["opening_stock"]))}`} /><DetailMetric label="OPENING COST / UNIT" value={formatRupees(asNumber(selected["opening_cost"]))} /><DetailMetric label="STOCK VALUE" value={formatRupees(calculateStockValue([{ opening_stock: asNumber(selected["opening_stock"]), opening_cost: asNumber(selected["opening_cost"]), current_stock: asNumber(selected["current_stock"] ?? selected["opening_stock"]), average_cost: asNumber(selected["average_cost"] ?? selected["opening_cost"]) }]))} /><DetailMetric label="SELLING UNIT" value={formatUnit(asText(selected["unit"]))} /><DetailMetric label="LOW-STOCK ALERT" value={asNumber(selected["low_stock_alert"]) ? `${formatIndianNumber(asNumber(selected["low_stock_alert"]))} ${formatUnit(asText(selected["unit"]), asNumber(selected["low_stock_alert"]))}` : "Not set"} /></div>}
               <div className="overflow-hidden rounded-xl border border-border">{detailRows(entity, selected, cityNames, stateNames).map(([label, value]) => <div key={label} className="grid grid-cols-[minmax(0,0.65fr)_minmax(0,1fr)] gap-4 border-b border-border/70 px-4 py-3 last:border-0"><span className="text-[10px] text-muted-foreground">{label}</span><span className="break-words text-right text-[11px] font-medium">{value || "—"}</span></div>)}</div>
               {asText(selected["notes"]) && <div><p className="mb-2 text-[10px] font-bold tracking-wider text-muted-foreground">NOTES</p><p className="whitespace-pre-wrap rounded-xl bg-secondary/50 p-4 text-xs leading-relaxed">{asText(selected["notes"])}</p></div>}
-              <p className="text-[10px] text-muted-foreground">Last updated {new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(selected.updated_at))}</p>
+              <p className="text-[10px] text-muted-foreground">Last updated {dateTime.format(new Date(selected.updated_at))}</p>
             </div>
             <SheetFooter className="border-t border-border/70 p-4 sm:px-7">{selected.deleted_at ? <><Button variant="outline" className="sm:mr-auto" onClick={() => onOpenDetail(selected.id)}><Eye className="size-3.5" /> Full details</Button><Button onClick={() => restoreRecord.mutate(selected)} disabled={restoreRecord.isPending}><ArrowUp className="size-3.5" /> {restoreRecord.isPending ? "Restoring…" : "Restore"}</Button></> : <><Button variant="outline" className="sm:mr-auto" onClick={startEdit}><Pencil className="size-3.5" /> Edit record</Button><Button variant="ghost" onClick={() => onOpenDetail(selected.id)}><Eye className="size-3.5" /> Full details</Button><Button variant="ghost" onClick={() => archiveRecord.mutate(selected)} disabled={archiveRecord.isPending} className="text-destructive hover:bg-destructive/10 hover:text-destructive"><Archive className="size-3.5" /> Archive</Button></>}</SheetFooter>
           </> : null}

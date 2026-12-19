@@ -62,3 +62,13 @@ export function routeMeta(title: string, description: string) {
     { name: "twitter:card", content: "summary_large_image" },
   ];
 }
+// Intl formatters are expensive to construct; build them once and reuse for every row.
+const dateFormatters = {
+  medium: new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }),
+  long: new Intl.DateTimeFormat("en-IN", { dateStyle: "long" }),
+  dateTime: new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }),
+} as const;
+
+export function formatIndianDate(value: string | number | Date, style: keyof typeof dateFormatters = "medium"): string {
+  return dateFormatters[style].format(new Date(value));
+}

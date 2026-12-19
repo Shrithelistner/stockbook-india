@@ -21,7 +21,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { useStockbookAuth } from "@/hooks/use-stockbook-auth";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { loadAccess } from "@/lib/stockbook-access";
+import { accessQueryOptions } from "@/lib/stockbook-access";
 import { useNavigate } from "@tanstack/react-router";
 
 const navigation = [
@@ -46,7 +46,7 @@ export function StockbookShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
-  const access = useQuery({ queryKey: ["stockbook", "access", user?.id], enabled: Boolean(user), queryFn: loadAccess });
+  const access = useQuery(accessQueryOptions(user?.id));
   const currentTitle = [...navigation, ...footerLinks].find((item) =>
     pathname.startsWith(item.to),
   )?.title ?? "StockBook";

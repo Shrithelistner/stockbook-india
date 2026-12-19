@@ -1,26 +1,30 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { formatIndianNumber, formatRupees } from "@/lib/stockbook";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 export function StaffWorkspace() {
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
+  const query = useDebouncedValue(q);
   const stock = useQuery({
-    queryKey: ["stockbook", "staff-stock", q, page],
+    queryKey: ["stockbook", "staff-stock", query, page],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
-      const r = await supabase.rpc("stockbook_stock", { p_query: q, p_offset: page * 25 });
+      const r = await supabase.rpc("stockbook_stock", { p_query: query, p_offset: page * 25 });
       if (r.error) throw r.error;
       return r.data;
     },
   });
   const customers = useQuery({
-    queryKey: ["stockbook", "staff-customers", q, page],
+    queryKey: ["stockbook", "staff-customers", query, page],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       const r = await supabase.rpc("stockbook_customer_balances", {
-        p_query: q,
+        p_query: query,
         p_offset: page * 25,
       });
       if (r.error) throw r.error;

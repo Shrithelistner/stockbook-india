@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Plus, Pencil, Archive, ReceiptText } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -21,7 +21,9 @@ import {
 } from "@/components/ui/sheet";
 import { supabase } from "@/integrations/supabase/client";
 import { useStockbookAuth } from "@/hooks/use-stockbook-auth";
-import { loadAccess } from "@/lib/stockbook-access";
+import { accessQueryOptions } from "@/lib/stockbook-access";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { DebouncedSearchInput } from "@/components/debounced-search-input";
 import { entryKinds, entryTotal, canChangeEntry, type EntryKind } from "@/lib/stockbook-entries";
 import { formatRupees, formatIndianNumber } from "@/lib/stockbook";
 import type { Tables } from "@/integrations/supabase/types";
@@ -39,10 +41,12 @@ function RecordPicker({
 }) {
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
+  const query = useDebouncedValue(q);
   const result = useQuery({
-    queryKey: ["stockbook", "entry-picker", type, q, page],
+    queryKey: ["stockbook", "entry-picker", type, query, page],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
-      const args = { p_query: q, p_offset: page * 25 };
+      const args = { p_query: query, p_offset: page * 25 };
       const r =
         type === "item"
           ? await supabase.rpc("stockbook_stock", args)
@@ -111,7 +115,7 @@ export function EntriesPage({
 }) {
   const { user } = useStockbookAuth();
   const qc = useQueryClient();
-  const access = useQuery({ queryKey: ["stockbook", "access", user?.id], queryFn: loadAccess });
+  const access = useQuery(accessQueryOptions(user?.id));
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Entry | null>(null);
   const [kind, setKind] = useState<EntryKind>("sales");
@@ -135,6 +139,7 @@ export function EntriesPage({
   const permitted = entryKinds.filter((k) => owner || permissions[k] === true);
   const rows = useQuery({
     queryKey: ["stockbook", "entries", search],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       let r = supabase.from("trading_entries").select("*", { count: "exact" });
       r = search.status === "archived" ? r.not("deleted_at", "is", null) : r.is("deleted_at", null);
@@ -149,7 +154,12 @@ export function EntriesPage({
     },
   });
   async function invalidate() {
-    await qc.invalidateQueries({ queryKey: ["stockbook"] });
+    // Refresh only data an entry can change (not access, saved views, locations, …).
+    await Promise.all(
+      [["entries"], ["entry-picker"], ["staff-stock"], ["staff-customers"], ["overview"], ["records", "items"], ["low-stock-count"], ["detail"], ["activity"]].map(
+        (key) => qc.invalidateQueries({ queryKey: ["stockbook", ...key] }),
+      ),
+    );
   }
   const save = useMutation({
     mutationFn: async () => {
@@ -255,10 +265,10 @@ export function EntriesPage({
         </Button>
       </header>
       <div className="mb-5 grid gap-3 sm:grid-cols-4">
-        <Input
+        <DebouncedSearchInput
           aria-label="Search entry notes"
           value={search.q}
-          onChange={(e) => onSearchChange({ q: e.target.value, page: 1 })}
+          onCommit={(q) => onSearchChange({ q, page: 1 })}
           placeholder="Search entry notes"
         />
         <Select value={search.kind} onValueChange={(kind) => onSearchChange({ kind, page: 1 })}>

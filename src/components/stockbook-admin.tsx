@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, keepPreviousData } from "@tanstack/react-query";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { ShieldCheck, UserPlus, Building2 } from "lucide-react";
@@ -46,13 +47,15 @@ export function UsersPage() {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
+  const query = useDebouncedValue(q);
   const users = useQuery({
-    queryKey: ["stockbook", "users", q, page],
+    queryKey: ["stockbook", "users", query, page],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
       const result = await supabase
         .from("user_roles")
         .select("*")
-        .ilike("display_name", `%${q.replaceAll("%", "")}%`)
+        .ilike("display_name", `%${query.replaceAll("%", "")}%`)
         .order("created_at")
         .order("user_id")
         .range(page * 25, page * 25 + 24);
