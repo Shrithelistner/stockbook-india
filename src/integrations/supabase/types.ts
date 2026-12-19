@@ -187,8 +187,9 @@ export type Database = {
           is_active: boolean
           low_stock_alert: number
           name: string
+          opening_cost: number
           opening_stock: number
-          selling_price: number
+          selling_price: number | null
           unit: string
           updated_at: string
         }
@@ -203,8 +204,9 @@ export type Database = {
           is_active?: boolean
           low_stock_alert?: number
           name: string
+          opening_cost?: number
           opening_stock?: number
-          selling_price?: number
+          selling_price?: number | null
           unit?: string
           updated_at?: string
         }
@@ -218,8 +220,9 @@ export type Database = {
           is_active?: boolean
           low_stock_alert?: number
           name?: string
+          opening_cost?: number
           opening_stock?: number
-          selling_price?: number
+          selling_price?: number | null
           unit?: string
           updated_at?: string
         }
@@ -429,9 +432,11 @@ export type Database = {
     Views: {
       items_catalogue: {
         Row: {
+          average_cost: number | null
           category: string | null
           created_at: string | null
           created_by: string | null
+          current_stock: number | null
           deleted_at: string | null
           deleted_by: string | null
           id: string | null
@@ -439,16 +444,20 @@ export type Database = {
           is_low_stock: boolean | null
           low_stock_alert: number | null
           name: string | null
+          opening_cost: number | null
           opening_stock: number | null
           selling_price: number | null
+          stock_value: number | null
           unit: string | null
           updated_at: string | null
         }
         ComputedFields: never
         Insert: {
+          average_cost?: number | null
           category?: string | null
           created_at?: string | null
           created_by?: string | null
+          current_stock?: number | null
           deleted_at?: string | null
           deleted_by?: string | null
           id?: string | null
@@ -456,15 +465,19 @@ export type Database = {
           is_low_stock?: never
           low_stock_alert?: number | null
           name?: string | null
+          opening_cost?: number | null
           opening_stock?: number | null
           selling_price?: number | null
+          stock_value?: never
           unit?: string | null
           updated_at?: string | null
         }
         Update: {
+          average_cost?: number | null
           category?: string | null
           created_at?: string | null
           created_by?: string | null
+          current_stock?: number | null
           deleted_at?: string | null
           deleted_by?: string | null
           id?: string | null
@@ -472,8 +485,10 @@ export type Database = {
           is_low_stock?: never
           low_stock_alert?: number | null
           name?: string | null
+          opening_cost?: number | null
           opening_stock?: number | null
           selling_price?: number | null
+          stock_value?: never
           unit?: string | null
           updated_at?: string | null
         }

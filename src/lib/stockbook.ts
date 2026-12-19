@@ -23,10 +23,19 @@ export function formatRupees(value: number): string {
   return `₹${formatIndianNumber(value)}`;
 }
 
-export function calculateOpeningStockValue(
-  items: ReadonlyArray<{ opening_stock: number; selling_price: number }>,
+export function calculateStockValue(
+  items: ReadonlyArray<{
+    opening_stock: number;
+    opening_cost: number;
+    current_stock?: number | null;
+    average_cost?: number | null;
+  }>,
 ): number {
-  return items.reduce((total, item) => total + item.opening_stock * item.selling_price, 0);
+  return items.reduce((total, item) => {
+    const currentStock = item.current_stock ?? item.opening_stock;
+    const averageCost = item.average_cost ?? item.opening_cost;
+    return total + currentStock * averageCost;
+  }, 0);
 }
 
 export function isLowStock(item: { opening_stock: number; low_stock_alert: number }): boolean {

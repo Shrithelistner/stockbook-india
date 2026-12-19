@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { calculateOpeningStockValue, formatIndianNumber, formatRupees, formatUnit, isLowStock, STOCKBOOK_CATEGORIES, STOCKBOOK_UNITS } from "@/lib/stockbook";
+import { calculateStockValue, formatIndianNumber, formatRupees, formatUnit, isLowStock, STOCKBOOK_CATEGORIES, STOCKBOOK_UNITS } from "@/lib/stockbook";
 
 describe("StockBook trade calculations and display", () => {
   it("formats Indian number groups and Indian rupees", () => {
@@ -8,8 +8,15 @@ describe("StockBook trade calculations and display", () => {
     expect(formatRupees(125000)).toBe("₹1,25,000");
   });
 
-  it("values opening stock at its listed selling price", () => {
-    expect(calculateOpeningStockValue([{ opening_stock: 12, selling_price: 40 }, { opening_stock: 3, selling_price: 125 }])).toBe(855);
+  it("values current stock at average cost, never a selling price", () => {
+    expect(calculateStockValue([
+      { opening_stock: 10, opening_cost: 35, current_stock: 12, average_cost: 40 },
+      { opening_stock: 3, opening_cost: 125, current_stock: 3, average_cost: 125 },
+    ])).toBe(855);
+  });
+
+  it("uses opening stock and opening cost until purchases provide current stock and average cost", () => {
+    expect(calculateStockValue([{ opening_stock: 4, opening_cost: 12.5 }])).toBe(50);
   });
 
   it("uses one supported unit label for stock and selling price", () => {

@@ -28,7 +28,7 @@ async function loadOverview(userId: string) {
     itemCount: stats?.active_item_count ?? 0,
     lowStockCount: stats?.low_stock_count ?? 0,
     lowStock: (itemsResponse.data ?? []) as unknown as ItemRow[],
-    inventoryValue: Number(stats?.opening_inventory_value ?? 0),
+    stockValue: Number(stats?.opening_inventory_value ?? 0),
     customers: customersResponse.count ?? 0,
     suppliers: suppliersResponse.count ?? 0,
     salesmen: salesmenResponse.count ?? 0,
@@ -58,7 +58,7 @@ export function DashboardPage() {
       ) : overview.isError ? <div role="alert" className="rounded-2xl border border-destructive/20 bg-destructive/5 p-5 text-sm text-destructive">{error}</div> : (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="ACTIVE ITEMS" value={formatIndianNumber(overview.data?.itemCount ?? 0)} note="In your catalogue" icon={<Boxes className="size-[18px]" />} tone="green" href="/items" />
-          <StatCard label="OPENING STOCK VALUE" value={formatRupees(overview.data?.inventoryValue ?? 0)} note="At your listed selling prices" icon={<WalletCards className="size-[18px]" />} tone="gold" href="/items" />
+          <StatCard label="STOCK VALUE" value={formatRupees(overview.data?.stockValue ?? 0)} note="Current stock × average cost" icon={<WalletCards className="size-[18px]" />} tone="gold" href="/items" />
           <StatCard label="LOW-STOCK ITEMS" value={formatIndianNumber(overview.data?.lowStockCount ?? 0)} note={overview.data?.lowStockCount ? "Worth a closer look" : "Looking comfortable"} icon={<PackageCheck className="size-[18px]" />} tone={overview.data?.lowStockCount ? "rose" : "green"} href="/items" />
           <StatCard label="TRADING RELATIONSHIPS" value={formatIndianNumber((overview.data?.customers ?? 0) + (overview.data?.suppliers ?? 0))} note={`${formatIndianNumber(overview.data?.customers ?? 0)} customers · ${formatIndianNumber(overview.data?.suppliers ?? 0)} suppliers`} icon={<UsersRound className="size-[18px]" />} tone="blue" href="/customers" />
         </div>
@@ -77,7 +77,7 @@ export function DashboardPage() {
         {overview.data?.showTips !== false && <section className="stockbook-surface overflow-hidden rounded-2xl border border-border bg-card">
           <div className="flex items-center justify-between border-b border-border/75 px-5 py-4"><div><p className="text-[10px] font-bold tracking-[0.15em] text-muted-foreground">YOUR BUSINESS, AT A GLANCE</p><h2 className="mt-1 font-display text-base font-bold tracking-tight">A few good shortcuts</h2></div><span className="flex size-8 items-center justify-center rounded-lg bg-secondary text-muted-foreground"><Clock3 className="size-4" /></span></div>
           <div className="space-y-1 p-3">
-            <QuickLink href="/items" icon={<Boxes className="size-[17px]" />} label="Add a catalogue item" detail="Price, unit and stock alert" />
+            <QuickLink href="/items" icon={<Boxes className="size-[17px]" />} label="Add a catalogue item" detail="Unit, opening cost and stock alert" />
             <QuickLink href="/customers" icon={<UsersRound className="size-[17px]" />} label="Add a customer" detail="Keep terms and contacts together" />
             <QuickLink href="/suppliers" icon={<CirclePlus className="size-[17px]" />} label="Add a supplier" detail="Keep your sources close at hand" />
             <QuickLink href="/locations" icon={<ArrowUpRight className="size-[17px]" />} label="Manage your locations" detail="Add cities to your dropdowns" />

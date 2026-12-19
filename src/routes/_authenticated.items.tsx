@@ -6,7 +6,7 @@ import { workspaceSearchSchema } from "@/lib/stockbook-search";
 
 export const Route = createFileRoute("/_authenticated/items")({
   validateSearch: workspaceSearchSchema,
-  head: () => ({ meta: routeMeta("Items", "Manage your wholesale product catalogue, prices, units, and low-stock alerts.") }),
+  head: () => ({ meta: routeMeta("Items", "Manage your wholesale catalogue, optional reference prices, opening costs, stock value, and low-stock alerts.") }),
   component: ItemsRoute,
 });
 

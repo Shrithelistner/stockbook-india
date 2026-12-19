@@ -50,6 +50,13 @@
       "when": 1797645340041,
       "tag": "0006_stockbook_saved_activity_views",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797649048921,
+      "tag": "0007_stockbook_cost_based_stock_value",
+      "breakpoints": true
     }
   ]
 }
