@@ -13,7 +13,13 @@ import {
   Settings2,
   Store,
   UsersRound,
+  LogOut,
 } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useStockbookAuth } from "@/hooks/use-stockbook-auth";
+import { supabase } from "@/integrations/supabase/client";
+import { useQueryClient } from "@tanstack/react-query";
+import { useNavigate } from "@tanstack/react-router";
 
 const navigation = [
   { title: "Overview", to: "/", icon: Home, section: "WORKSPACE" },
@@ -30,9 +36,26 @@ const footerLinks = [
 
 export function StockbookShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (router) => router.location.pathname });
+  const { user, ready } = useStockbookAuth();
+  const queryClient = useQueryClient();
+  const navigate = useNavigate();
   const currentTitle = [...navigation, ...footerLinks].find((item) =>
     item.to === "/" ? pathname === "/" : pathname.startsWith(item.to),
   )?.title ?? "StockBook";
+
+  if (pathname === "/" || pathname === "/auth" || pathname === "/reset-password") return <>{children}</>;
+
+  const displayName = typeof user?.user_metadata["display_name"] === "string"
+    ? user.user_metadata["display_name"]
+    : user?.email?.split("@")[0] ?? "Your account";
+
+  async function signOut() {
+    await queryClient.cancelQueries();
+    queryClient.clear();
+    const { error } = await supabase.auth.signOut();
+    if (error) return;
+    await navigate({ to: "/auth" });
+  }
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -116,7 +139,23 @@ export function StockbookShell({ children }: { children: ReactNode }) {
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <Link to="/locations" aria-label="Manage locations" className="flex size-9 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground lg:hidden"><Settings2 className="size-4" /></Link>
             <span className="hidden rounded-full border border-border bg-card px-3 py-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground sm:inline-flex">INDIA · ₹ INR</span>
-            <div className="flex size-9 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">S</div>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button aria-label="Open account menu" className="flex size-9 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground transition-transform hover:scale-[1.03] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
+                  {(displayName.charAt(0) || "S").toUpperCase()}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <div className="px-2 py-2">
+                  <p className="truncate text-sm font-semibold">{ready ? displayName : "Loading account…"}</p>
+                  <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
+                </div>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => void navigate({ to: "/profile" })}>Account settings</DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => void signOut()} className="text-destructive focus:text-destructive"><LogOut className="mr-2 size-4" /> Sign out</DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </header>
 

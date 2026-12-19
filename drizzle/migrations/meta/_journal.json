@@ -29,6 +29,27 @@
       "when": 1797642848801,
       "tag": "0003_stockbook_inventory_summary",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797644964157,
+      "tag": "0004_stockbook_user_profiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797645104649,
+      "tag": "0005_stockbook_item_catalogue_view",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1797645340041,
+      "tag": "0006_stockbook_saved_activity_views",
+      "breakpoints": true
     }
   ]
 }

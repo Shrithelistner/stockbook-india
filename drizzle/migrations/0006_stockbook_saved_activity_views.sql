@@ -1,0 +1,2 @@
+ALTER TABLE public.saved_views DROP CONSTRAINT saved_views_entity_type_check;
+ALTER TABLE public.saved_views ADD CONSTRAINT saved_views_entity_type_check CHECK (entity_type IN ('items', 'customers', 'suppliers', 'salesmen', 'cities', 'states', 'activity'));

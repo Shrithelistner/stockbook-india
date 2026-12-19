@@ -225,6 +225,31 @@ export type Database = {
         }
         Relationships: []
       }
+      profiles: {
+        Row: {
+          created_at: string
+          display_name: string
+          preferences: NonNullable<Json>
+          updated_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          display_name?: string
+          preferences?: NonNullable<Json>
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          display_name?: string
+          preferences?: NonNullable<Json>
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       salesmen: {
         Row: {
           created_at: string
@@ -402,7 +427,58 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      items_catalogue: {
+        Row: {
+          category: string | null
+          created_at: string | null
+          created_by: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          id: string | null
+          is_active: boolean | null
+          is_low_stock: boolean | null
+          low_stock_alert: number | null
+          name: string | null
+          opening_stock: number | null
+          selling_price: number | null
+          unit: string | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          category?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          id?: string | null
+          is_active?: boolean | null
+          is_low_stock?: never
+          low_stock_alert?: number | null
+          name?: string | null
+          opening_stock?: number | null
+          selling_price?: number | null
+          unit?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          category?: string | null
+          created_at?: string | null
+          created_by?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          id?: string | null
+          is_active?: boolean | null
+          is_low_stock?: never
+          low_stock_alert?: number | null
+          name?: string | null
+          opening_stock?: number | null
+          selling_price?: number | null
+          unit?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       stockbook_item_stats: {
