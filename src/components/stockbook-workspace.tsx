@@ -18,14 +18,14 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { supabase } from "@/integrations/supabase/client";
-import { formatIndianNumber, formatRupees, formatUnit, isLowStock, type StockbookEntity, STOCKBOOK_UNITS, ENTITY_LABELS } from "@/lib/stockbook";
+import { formatIndianNumber, formatRupees, formatUnit, isLowStock, type StockbookEntity, STOCKBOOK_UNITS, STOCKBOOK_CATEGORIES, ENTITY_LABELS } from "@/lib/stockbook";
 import { defaultWorkspaceSearch, type WorkspaceSearch } from "@/lib/stockbook-search";
 import type { Json } from "@/integrations/supabase/types";
 
 type EntityRecord = Record<string, unknown> & { id: string; name: string; created_at: string; updated_at: string; deleted_at: string | null };
 type FormValues = Record<string, string | boolean>;
 type LocationOptions = { states: { id: string; name: string }[]; cities: { id: string; name: string; state_id: string }[]; salesmen: { id: string; name: string }[] };
-type SavedView = { id: string; name: string; filters: Json; sort_by: string; sort_direction: string };
+export type SavedView = { id: string; name: string; filters: Json; sort_by: string; sort_direction: string };
 type Props = { entity: StockbookEntity; search: WorkspaceSearch; onSearchChange: (next: Partial<WorkspaceSearch>) => void };
 
 const database = supabase as unknown as SupabaseClient;
@@ -358,7 +358,7 @@ export function EntityWorkspace({ entity, search, onSearchChange }: Props) {
 }
 
 function MiniStat({ label, value, icon, warning = false }: { label: string; value: string; icon: ReactNode; warning?: boolean }) {
-  return <div className="flex min-w-0 items-center gap-3 rounded-xl border border-border/80 bg-card px-3 py-3 sm:px-4"><span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${warning ? "bg-[oklch(0.94_0.07_73)] text-[oklch(0.51_0.09_54)]" : "bg-secondary text-muted-foreground"}`}>{icon}</span><div className="min-w-0"><p className="truncate text-[8px] font-bold tracking-[0.12em] text-muted-foreground sm:text-[9px]">{label}</p><p className="mt-0.5 font-display text-lg font-bold tracking-tight">{value}</p></div></div>;
+  return <div className="flex min-w-0 items-center gap-3 rounded-xl border border-border/80 bg-card px-3 py-3 sm:px-4"><span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${warning ? "bg-gold-soft text-gold-deep" : "bg-secondary text-muted-foreground"}`}>{icon}</span><div className="min-w-0"><p className="truncate text-[8px] font-bold tracking-[0.12em] text-muted-foreground sm:text-[9px]">{label}</p><p className="mt-0.5 font-display text-lg font-bold tracking-tight">{value}</p></div></div>;
 }
 
 function renderEntityForm(entity: StockbookEntity, form: FormValues, setField: (key: string, value: string | boolean) => void, options: LocationOptions | undefined, editing: boolean) {
@@ -368,7 +368,7 @@ function renderEntityForm(entity: StockbookEntity, form: FormValues, setField: (
   const activeSwitch = <div className="flex items-center justify-between rounded-xl border border-border px-3.5 py-3"><div><Label htmlFor="record-active" className="cursor-pointer text-xs font-semibold">Active record</Label><p className="mt-0.5 text-[10px] text-muted-foreground">Keep this record available in your working lists.</p></div><Switch id="record-active" checked={form["is_active"] === true} onCheckedChange={(checked) => setField("is_active", checked)} /></div>;
 
   if (entity === "items") return <>
-    <div className="grid gap-4 sm:grid-cols-2">{textField("name", { placeholder: "e.g. Red bead maala" })}{textField("category", { placeholder: "e.g. Maala" })}</div>
+    <div className="grid gap-4 sm:grid-cols-2">{textField("name", { placeholder: "e.g. Red bead maala" })}{selectField("category", STOCKBOOK_CATEGORIES.map((category) => ({ value: category, label: category })), "Choose a category")}</div>
     <div className="rounded-xl border border-primary/15 bg-primary/5 p-3.5"><div className="flex gap-2.5"><Sparkles className="mt-0.5 size-4 shrink-0 text-primary" /><div><p className="text-xs font-semibold">One clear selling unit</p><p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">Every item has one unit. That same unit is used when you buy and when you sell.</p></div></div></div>
     <div className="grid gap-4 sm:grid-cols-2">{selectField("unit", STOCKBOOK_UNITS.map((unit) => ({ value: unit, label: titleCase(unit) })), "Choose a unit")}{textField("selling_price", { type: "number", min: "0", step: "0.01", placeholder: "0.00" })}{textField("opening_stock", { type: "number", min: "0", step: "0.001", placeholder: "0" })}{textField("low_stock_alert", { type: "number", min: "0", step: "0.001", placeholder: "0" })}</div>
     {activeSwitch}

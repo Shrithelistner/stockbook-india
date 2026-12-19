@@ -157,9 +157,14 @@ export function LocationsWorkspace({ search, onSearchChange }: LocationProps) {
     if (!cleanName) return;
     const table = kind === "cities" ? "cities" : "states";
     if (editRow) {
-      const { error: saveError } = kind === "cities"
-        ? await supabase.from("cities").update({ name: cleanName, state_id: stateId }).eq("id", editRow.id)
-        : await supabase.from("states").update({ name: cleanName }).eq("id", editRow.id);
+      let saveError: Error | null = null;
+      if (kind === "cities") {
+        const result = await supabase.from("cities").update({ name: cleanName, state_id: stateId }).eq("id", editRow.id);
+        saveError = result.error;
+      } else {
+        const result = await supabase.from("states").update({ name: cleanName }).eq("id", editRow.id);
+        saveError = result.error;
+      }
       if (saveError) {
         toast.error("That location couldn't be updated. Check that the name is not already in use.");
         return;

@@ -45,7 +45,7 @@ export function DashboardPage() {
 
   return (
     <div className="mx-auto max-w-[1320px]">
-      <div className="relative mb-7 overflow-hidden rounded-[24px] border border-primary/10 bg-[linear-gradient(112deg,oklch(0.962_0.026_97),oklch(0.972_0.014_95)_63%,oklch(0.944_0.036_155))] px-5 py-6 sm:px-7 sm:py-7 lg:px-9">
+      <div className="relative mb-7 overflow-hidden rounded-[24px] border border-primary/10 stockbook-dashboard-wash px-5 py-6 sm:px-7 sm:py-7 lg:px-9">
         <div className="absolute -right-10 -top-20 size-64 rounded-full border border-primary/10" /><div className="absolute -right-1 top-3 size-36 rounded-full border border-primary/10" />
         <div className="relative grid grid-cols-[minmax(0,1fr)_auto] items-end gap-5 sm:flex sm:items-center sm:justify-between">
           <div className="min-w-0"><div className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-primary/15 bg-card/60 px-2.5 py-1 text-[9px] font-bold tracking-[0.16em] text-primary"><Sparkles className="size-3" /> YOUR TRADING DESK</div><h1 className="truncate font-display text-[28px] font-extrabold tracking-[-0.06em] sm:text-[34px]">A good day, {name}.</h1><p className="mt-1.5 max-w-xl text-xs leading-relaxed text-muted-foreground sm:text-sm">A little more order for the business you’re building. Here’s where things stand today.</p></div>
@@ -65,16 +65,16 @@ export function DashboardPage() {
       )}
 
       <div className={`mt-6 grid gap-5 ${overview.data?.showTips === false ? "xl:grid-cols-1" : "xl:grid-cols-[minmax(0,1.55fr)_minmax(270px,0.8fr)]"}`}>
-        {overview.data?.showTips !== false && <section className="stockbook-surface overflow-hidden rounded-2xl border border-border bg-card">
+        <section className="stockbook-surface overflow-hidden rounded-2xl border border-border bg-card">
           <div className="flex items-center justify-between border-b border-border/75 px-5 py-4 sm:px-6"><div><p className="text-[10px] font-bold tracking-[0.15em] text-muted-foreground">KEEP AN EYE ON</p><h2 className="mt-1 font-display text-base font-bold tracking-tight">Your low-stock shelf</h2></div><Link to="/items" search={{ q: "", status: "low", category: "all", sort: "name", direction: "asc", page: 1, view: "cities" }} className="flex items-center gap-1 text-xs font-semibold text-primary hover:underline">View catalogue <ArrowRight className="size-3" /></Link></div>
           {overview.isLoading ? <div className="space-y-3 p-5">{[1, 2, 3].map((row) => <div key={row} className="h-12 animate-pulse rounded-lg bg-muted" />)}</div> : overview.data?.lowStockCount ? (
             <div className="divide-y divide-border/70">
               {overview.data.lowStock.map((item: ItemRow) => <LowStockRow key={item.id} item={item} />)}
             </div>
           ) : <div className="flex min-h-[190px] flex-col items-center justify-center px-6 py-8 text-center"><span className="mb-3 flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary"><PackageCheck className="size-5" /></span><p className="text-sm font-semibold">No low-stock items to chase.</p><p className="mt-1 max-w-xs text-xs leading-relaxed text-muted-foreground">Set an alert on the items that need your attention and we’ll keep them close.</p><Button asChild size="sm" variant="outline" className="mt-4"><Link to="/items">Open catalogue <ArrowRight className="size-3.5" /></Link></Button></div>}
-        </section>}
+        </section>
 
-        <section className="stockbook-surface overflow-hidden rounded-2xl border border-border bg-card">
+        {overview.data?.showTips !== false && <section className="stockbook-surface overflow-hidden rounded-2xl border border-border bg-card">
           <div className="flex items-center justify-between border-b border-border/75 px-5 py-4"><div><p className="text-[10px] font-bold tracking-[0.15em] text-muted-foreground">YOUR BUSINESS, AT A GLANCE</p><h2 className="mt-1 font-display text-base font-bold tracking-tight">A few good shortcuts</h2></div><span className="flex size-8 items-center justify-center rounded-lg bg-secondary text-muted-foreground"><Clock3 className="size-4" /></span></div>
           <div className="space-y-1 p-3">
             <QuickLink href="/items" icon={<Boxes className="size-[17px]" />} label="Add a catalogue item" detail="Price, unit and stock alert" />
@@ -83,7 +83,7 @@ export function DashboardPage() {
             <QuickLink href="/locations" icon={<ArrowUpRight className="size-[17px]" />} label="Manage your locations" detail="Add cities to your dropdowns" />
           </div>
           <div className="mx-4 mb-4 rounded-xl bg-secondary/70 px-4 py-3.5"><p className="text-[10px] font-bold tracking-[0.12em] text-muted-foreground">THE PEOPLE BEHIND IT</p><div className="mt-2 flex items-center justify-between gap-3"><p className="text-xs leading-relaxed">Your team makes the day run smoother.</p><Link to="/salesmen" className="shrink-0 rounded-full border border-border bg-card px-3 py-1.5 text-[10px] font-semibold">{formatIndianNumber(overview.data?.salesmen ?? 0)} on team</Link></div></div>
-        </section>
+        </section>}
       </div>
 
       <section className="stockbook-surface mt-5 overflow-hidden rounded-2xl border border-border bg-card">
@@ -97,13 +97,13 @@ export function DashboardPage() {
 }
 
 function StatCard({ label, value, note, icon, tone, href }: { label: string; value: string; note: string; icon: React.ReactNode; tone: "green" | "gold" | "rose" | "blue"; href: "/items" | "/customers" }) {
-  const tones = { green: "bg-primary/10 text-primary", gold: "bg-[oklch(0.93_0.06_83)] text-[oklch(0.47_0.08_72)]", rose: "bg-destructive/10 text-destructive", blue: "bg-[oklch(0.92_0.04_234)] text-[oklch(0.48_0.06_233)]" };
+  const tones = { green: "bg-primary/10 text-primary", gold: "bg-gold-soft text-gold-deep", rose: "bg-destructive/10 text-destructive", blue: "bg-blue-soft text-blue-deep" };
   return <Link to={href} className="stockbook-surface group rounded-2xl border border-border bg-card p-4 transition-transform hover:-translate-y-0.5 sm:p-5"><div className="flex items-start justify-between gap-3"><span className={`flex size-9 items-center justify-center rounded-xl ${tones[tone]}`}>{icon}</span><ArrowUpRight className="size-4 text-muted-foreground/50 transition-colors group-hover:text-primary" /></div><p className="mt-4 text-[9px] font-bold tracking-[0.14em] text-muted-foreground sm:text-[10px]">{label}</p><p className="mt-1 font-display text-[25px] font-extrabold tracking-[-0.055em] sm:text-[28px]">{value}</p><p className="mt-1 truncate text-[10px] text-muted-foreground sm:text-[11px]">{note}</p></Link>;
 }
 
 function LowStockRow({ item }: { item: ItemRow }) {
   const percentage = item.low_stock_alert > 0 ? Math.min(100, Math.round((item.opening_stock / item.low_stock_alert) * 100)) : 100;
-  return <Link to="/items" search={{ q: item.name, status: "all", category: "all", sort: "name", direction: "asc", page: 1 }} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-3 transition-colors hover:bg-secondary/45 sm:px-6"><div className="flex min-w-0 items-center gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[oklch(0.94_0.07_73)] text-[oklch(0.51_0.09_54)]"><ArrowDownRight className="size-4" /></span><div className="min-w-0"><p className="truncate text-xs font-semibold">{item.name}</p><p className="mt-0.5 truncate text-[10px] text-muted-foreground">{item.category || "Uncategorised"} · Alert at {formatIndianNumber(item.low_stock_alert)} {formatUnit(item.unit, item.low_stock_alert)}</p></div></div><div className="min-w-[88px] text-right"><p className="text-xs font-bold">{formatIndianNumber(item.opening_stock)} <span className="font-normal text-muted-foreground">{formatUnit(item.unit, item.opening_stock)}</span></p><div className="mt-1.5 h-1 w-[88px] overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${percentage <= 40 ? "bg-destructive" : "bg-[oklch(0.67_0.13_72)]"}`} style={{ width: `${percentage}%` }} /></div></div></Link>;
+  return <Link to="/items" search={{ q: item.name, status: "all", category: "all", sort: "name", direction: "asc", page: 1, view: "cities" }} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-3 transition-colors hover:bg-secondary/45 sm:px-6"><div className="flex min-w-0 items-center gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gold-soft text-gold-deep"><ArrowDownRight className="size-4" /></span><div className="min-w-0"><p className="truncate text-xs font-semibold">{item.name}</p><p className="mt-0.5 truncate text-[10px] text-muted-foreground">{item.category || "Uncategorised"} · Alert at {formatIndianNumber(item.low_stock_alert)} {formatUnit(item.unit, item.low_stock_alert)}</p></div></div><div className="min-w-[88px] text-right"><p className="text-xs font-bold">{formatIndianNumber(item.opening_stock)} <span className="font-normal text-muted-foreground">{formatUnit(item.unit, item.opening_stock)}</span></p><div className="mt-1.5 h-1 w-[88px] overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${percentage <= 40 ? "bg-destructive" : "stockbook-stock-fill"}`} style={{ width: `${percentage}%` }} /></div></div></Link>;
 }
 
 function QuickLink({ href, icon, label, detail }: { href: "/items" | "/customers" | "/suppliers" | "/locations"; icon: React.ReactNode; label: string; detail: string }) {

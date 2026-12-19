@@ -1,4 +1,5 @@
 export const STOCKBOOK_UNITS = ["piece", "dozen", "kg", "packet", "bunch"] as const;
+export const STOCKBOOK_CATEGORIES = ["Maala", "Plates", "Toran", "Ghanti", "Moti", "Ghungroo", "Plastic Beads", "Glass Beads", "Other"] as const;
 
 export type StockbookUnit = (typeof STOCKBOOK_UNITS)[number];
 export type StockbookEntity = "items" | "customers" | "suppliers" | "salesmen";

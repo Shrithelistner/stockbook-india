@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { calculateOpeningStockValue, formatIndianNumber, formatRupees, formatUnit, isLowStock, STOCKBOOK_UNITS } from "@/lib/stockbook";
+import { calculateOpeningStockValue, formatIndianNumber, formatRupees, formatUnit, isLowStock, STOCKBOOK_CATEGORIES, STOCKBOOK_UNITS } from "@/lib/stockbook";
 
 describe("StockBook trade calculations and display", () => {
   it("formats Indian number groups and Indian rupees", () => {
@@ -16,6 +16,10 @@ describe("StockBook trade calculations and display", () => {
     expect(STOCKBOOK_UNITS).toEqual(["piece", "dozen", "kg", "packet", "bunch"]);
     expect(formatUnit("piece", 2)).toBe("pieces");
     expect(formatUnit("dozen", 4)).toBe("dozen");
+  });
+
+  it("starts item categories with the trade groups named for StockBook", () => {
+    expect(STOCKBOOK_CATEGORIES.slice(0, 8)).toEqual(["Maala", "Plates", "Toran", "Ghanti", "Moti", "Ghungroo", "Plastic Beads", "Glass Beads"]);
   });
 
   it("flags stock at or below its configured alert, but leaves unconfigured alerts alone", () => {

@@ -70,10 +70,10 @@ function AuthPage() {
 
   return (
     <main className="relative grid min-h-screen overflow-hidden bg-background lg:grid-cols-[1.02fr_0.98fr]">
-      <div className="pointer-events-none absolute -left-36 -top-32 size-[520px] rounded-full bg-[radial-gradient(circle,oklch(0.84_0.09_82_/_30%),transparent_68%)]" />
+      <div className="pointer-events-none absolute -left-36 -top-32 size-[520px] rounded-full landing-glow-sun" />
       <section className="relative hidden flex-col justify-between overflow-hidden bg-sidebar px-10 py-9 text-sidebar-foreground lg:flex xl:px-16 xl:py-12">
         <div className="absolute inset-0 stockbook-grid opacity-25" />
-        <div className="absolute -bottom-48 -left-36 size-[500px] rounded-full bg-[radial-gradient(circle,oklch(0.67_0.09_154_/_24%),transparent_70%)]" />
+        <div className="absolute -bottom-48 -left-36 size-[500px] rounded-full landing-glow-leaf" />
         <Link to="/" className="relative z-10 flex w-fit items-center gap-3"><span className="flex size-10 items-center justify-center rounded-[13px] bg-sidebar-primary"><Boxes className="size-5 text-sidebar-primary-foreground" /></span><span><span className="block font-display text-lg font-extrabold tracking-[-0.06em]">StockBook</span><span className="block text-[9px] tracking-[0.2em] text-sidebar-foreground/55">TRADE, IN ORDER</span></span></Link>
         <div className="relative z-10 my-10 max-w-lg">
           <p className="mb-5 text-[10px] font-bold tracking-[0.2em] text-sidebar-primary">YOUR BUSINESS, IN BETTER ORDER</p>
