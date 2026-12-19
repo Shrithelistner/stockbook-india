@@ -57,6 +57,34 @@
       "when": 1797649048921,
       "tag": "0007_stockbook_cost_based_stock_value",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1797650262013,
+      "tag": "0008_owner_staff_private_costs",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797650386662,
+      "tag": "0009_restrict_audit_and_validate_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797650789942,
+      "tag": "0010_staff_trading_entries",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797650912680,
+      "tag": "0011_entry_window_and_current_stock_summary",
+      "breakpoints": true
     }
   ]
 }

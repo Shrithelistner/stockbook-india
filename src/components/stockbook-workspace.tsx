@@ -18,7 +18,7 @@ import { Sheet, SheetContent, SheetDescription, SheetFooter, SheetHeader, SheetT
 import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { supabase } from "@/integrations/supabase/client";
-import { calculateStockValue, formatIndianNumber, formatRupees, formatUnit, isLowStock, type StockbookEntity, STOCKBOOK_UNITS, STOCKBOOK_CATEGORIES, ENTITY_LABELS } from "@/lib/stockbook";
+import { calculateStockValue, formatIndianNumber, formatRupees, formatUnit, type StockbookEntity, STOCKBOOK_UNITS, STOCKBOOK_CATEGORIES, ENTITY_LABELS } from "@/lib/stockbook";
 import { defaultWorkspaceSearch, type WorkspaceSearch } from "@/lib/stockbook-search";
 import type { Json } from "@/integrations/supabase/types";
 
@@ -144,7 +144,7 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
       const permittedSorts = entity === "items" ? ["name", "created_at", "selling_price", "opening_stock"] : ["name", "created_at"];
       const safeSort = permittedSorts.includes(sortColumn ?? "") ? sortColumn ?? "name" : "name";
       const safeDirection = sortDirection === "desc" ? false : true;
-      request = request.order(safeSort, { ascending: safeDirection }).order("id", { ascending: true });
+      request = request.order(entity === "items" && safeSort === "opening_stock" ? "current_stock" : safeSort, { ascending: safeDirection }).order("id", { ascending: true });
       const page = Math.max(1, Math.min(999, search.page));
       const { data, error, count } = await request.range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
       if (error) throw error;
@@ -199,6 +199,12 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
   const saveRecord = useMutation({
     mutationFn: async ({ values, record }: { values: FormValues; record: EntityRecord | null }) => {
       const payload = payloadFor(entity, values);
+      if (entity === "items") {
+        const { opening_cost, ...item } = payload;
+        const result = await database.rpc("stockbook_save_item", { p_id: record?.id ?? null, p_item: item as Json, p_cost: asNumber(opening_cost) });
+        if (result.error) throw result.error;
+        return { id: result.data };
+      }
       if (record) {
         const { data, error } = await database.from(entity).update(payload).eq("id", record.id).select("id").single();
         if (error) throw error;
@@ -217,9 +223,8 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
       if (variables.record) {
         const updatedRecord = { ...variables.record, ...payloadFor(entity, variables.values) } as EntityRecord;
         if (entity === "items") {
-          updatedRecord["current_stock"] = updatedRecord["opening_stock"];
-          updatedRecord["average_cost"] = updatedRecord["opening_cost"];
-          updatedRecord["stock_value"] = calculateStockValue([{ opening_stock: asNumber(updatedRecord["opening_stock"]), opening_cost: asNumber(updatedRecord["opening_cost"]) }]);
+          const fresh = await database.from("items_catalogue").select("*").eq("id", variables.record.id).single();
+          if (!fresh.error && fresh.data) Object.assign(updatedRecord, fresh.data);
         }
         setSelected(updatedRecord);
         setEditing(false);
@@ -344,7 +349,7 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
             <Table>
               <TableHeader><TableRow className="bg-secondary/30 hover:bg-secondary/30"><TableHead className="min-w-[220px] pl-5 text-[9px] font-bold tracking-[0.13em] sm:pl-6">{entity === "items" ? "ITEM" : entity === "salesmen" ? "TEAM MEMBER" : "ACCOUNT"}</TableHead>{entity === "items" ? <><TableHead className="text-[9px] font-bold tracking-[0.13em]">CATEGORY</TableHead><TableHead className="text-[9px] font-bold tracking-[0.13em]">REFERENCE PRICE</TableHead><TableHead className="text-[9px] font-bold tracking-[0.13em]">CURRENT STOCK</TableHead><TableHead className="text-[9px] font-bold tracking-[0.13em]">STOCK VALUE</TableHead><TableHead className="text-[9px] font-bold tracking-[0.13em]">STATUS</TableHead></> : <><TableHead className="text-[9px] font-bold tracking-[0.13em]">{entity === "salesmen" ? "PHONE" : "LOCATION"}</TableHead>{entity !== "salesmen" && <TableHead className="text-[9px] font-bold tracking-[0.13em]">{entity === "customers" ? "CREDIT" : "GSTIN"}</TableHead>}<TableHead className="text-[9px] font-bold tracking-[0.13em]">STATUS</TableHead></>}<TableHead className="pr-5 text-right text-[9px] font-bold tracking-[0.13em] sm:pr-6">ADDED</TableHead></TableRow></TableHeader>
               <TableBody>{list.data.rows.map((record) => <TableRow key={record.id} className="group cursor-pointer" tabIndex={0} aria-label={`Open ${record.name}`} onClick={() => openRecord(record)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); openRecord(record); } }}>
-                <TableCell className="pl-5 sm:pl-6"><div className="flex min-w-0 items-center gap-3"><Avatar className="size-9 shrink-0 rounded-xl"><AvatarFallback className="rounded-xl bg-primary/10 text-[11px] font-bold text-primary">{record.name.slice(0, 1).toUpperCase()}</AvatarFallback></Avatar><div className="min-w-0"><p className="truncate text-xs font-semibold group-hover:text-primary">{record.name}</p><p className="mt-0.5 truncate text-[10px] text-muted-foreground">{entity === "items" ? `${formatIndianNumber(asNumber(record["opening_stock"]))} ${formatUnit(asText(record["unit"]), asNumber(record["opening_stock"]))}` : entity === "salesmen" ? "Sales team" : asText(record["phone"]) || "No phone added"}</p></div></div></TableCell>
+                <TableCell className="pl-5 sm:pl-6"><div className="flex min-w-0 items-center gap-3"><Avatar className="size-9 shrink-0 rounded-xl"><AvatarFallback className="rounded-xl bg-primary/10 text-[11px] font-bold text-primary">{record.name.slice(0, 1).toUpperCase()}</AvatarFallback></Avatar><div className="min-w-0"><p className="truncate text-xs font-semibold group-hover:text-primary">{record.name}</p><p className="mt-0.5 truncate text-[10px] text-muted-foreground">{entity === "items" ? `${formatIndianNumber(asNumber(record["current_stock"] ?? record["opening_stock"]))} ${formatUnit(asText(record["unit"]), asNumber(record["current_stock"] ?? record["opening_stock"]))}` : entity === "salesmen" ? "Sales team" : asText(record["phone"]) || "No phone added"}</p></div></div></TableCell>
                 {entity === "items" ? <>
                   <TableCell><span className="rounded-full bg-secondary px-2.5 py-1 text-[10px] font-medium">{asText(record["category"]) || "Uncategorised"}</span></TableCell>
                   <TableCell className="text-xs font-semibold">{formatOptionalRupees(record["selling_price"])}{record["selling_price"] !== null && record["selling_price"] !== undefined && <span className="ml-1 text-[10px] font-normal text-muted-foreground">/ {formatUnit(asText(record["unit"]))}</span>}</TableCell>
@@ -426,7 +431,7 @@ function DetailMetric({ label, value }: { label: string; value: string }) {
 function ItemValuePreview({ form }: { form: FormValues }) {
   const total = calculateStockValue([{ opening_stock: asNumber(form["opening_stock"]), opening_cost: asNumber(form["opening_cost"]) }]);
   const unit = asText(form["unit"]);
-  return <div className="flex items-center justify-between gap-4 rounded-xl border border-primary/15 bg-primary/5 px-4 py-3"><div><p className="text-[10px] font-bold tracking-wider text-primary">STOCK VALUE</p><p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">Current stock × average cost. Opening cost is used until purchases exist.</p></div><p className="shrink-0 text-right font-display text-base font-bold tracking-tight">{formatRupees(total)}<span className="mt-0.5 block text-[9px] font-normal text-muted-foreground">{unit ? `at ${formatRupees(asNumber(form["opening_cost"]))} / ${formatUnit(unit)}` : "estimated value"}</span></p></div>;
+  return <div className="flex items-center justify-between gap-4 rounded-xl border border-primary/15 bg-primary/5 px-4 py-3"><div><p className="text-[10px] font-bold tracking-wider text-primary">STOCK VALUE</p><p className="mt-1 text-[10px] leading-relaxed text-muted-foreground">Opening stock × opening cost. Current stock value updates after you save.</p></div><p className="shrink-0 text-right font-display text-base font-bold tracking-tight">{formatRupees(total)}<span className="mt-0.5 block text-[9px] font-normal text-muted-foreground">{unit ? `at ${formatRupees(asNumber(form["opening_cost"]))} / ${formatUnit(unit)}` : "estimated value"}</span></p></div>;
 }
 
 export function SavedViews({ entity, savedViews, loading, search, onApply, onSaved, open, onOpenChange }: { entity: StockbookEntity | "activity"; savedViews: SavedView[]; loading: boolean; search: WorkspaceSearch; onApply: (view: SavedView) => void; onSaved: () => void; open: boolean; onOpenChange: (open: boolean) => void }) {

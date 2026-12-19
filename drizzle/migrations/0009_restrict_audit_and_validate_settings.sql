@@ -1,0 +1,5 @@
+REVOKE EXECUTE ON FUNCTION public.stockbook_audit_cost() FROM public,anon,authenticated;
+CREATE FUNCTION public.stockbook_validate_company_year() RETURNS trigger LANGUAGE plpgsql SET search_path=public AS $$ BEGIN IF NEW.financial_year_start<2000 OR NEW.financial_year_start>2100 THEN RAISE EXCEPTION 'Financial year must start between 2000 and 2100'; END IF; RETURN NEW; END $$;
+CREATE TRIGGER company_validate_year BEFORE INSERT OR UPDATE ON public.company_settings FOR EACH ROW EXECUTE FUNCTION public.stockbook_validate_company_year();
+CREATE FUNCTION public.stockbook_preserve_cost_identity() RETURNS trigger LANGUAGE plpgsql SET search_path=public AS $$ BEGIN IF NEW.item_id<>OLD.item_id OR NEW.owner_id<>OLD.owner_id THEN RAISE EXCEPTION 'Cost record ownership cannot change'; END IF; RETURN NEW; END $$;
+CREATE TRIGGER cost_identity_guard BEFORE UPDATE ON public.item_costs FOR EACH ROW EXECUTE FUNCTION public.stockbook_preserve_cost_identity();

@@ -20,11 +20,13 @@ import {
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useStockbookAuth } from "@/hooks/use-stockbook-auth";
 import { supabase } from "@/integrations/supabase/client";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { loadAccess } from "@/lib/stockbook-access";
 import { useNavigate } from "@tanstack/react-router";
 
 const navigation = [
   { title: "Overview", to: "/dashboard", icon: Home, section: "WORKSPACE" },
+  { title: "Entries", to: "/entries", icon: Activity, section: "WORKSPACE" },
   { title: "Items", to: "/items", icon: Package2, section: "CATALOGUE" },
   { title: "Customers", to: "/customers", icon: UsersRound, section: "RELATIONSHIPS" },
   { title: "Suppliers", to: "/suppliers", icon: Store, section: "RELATIONSHIPS" },
@@ -34,6 +36,8 @@ const navigation = [
 const footerLinks = [
   { title: "Locations", to: "/locations", icon: MapPinned },
   { title: "Activity log", to: "/activity", icon: Activity },
+  { title: "Users", to: "/users", icon: UsersRound },
+  { title: "Business settings", to: "/settings", icon: Settings2 },
 ] as const;
 
 export function StockbookShell({ children }: { children: ReactNode }) {
@@ -42,6 +46,7 @@ export function StockbookShell({ children }: { children: ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const access = useQuery({ queryKey: ["stockbook", "access", user?.id], enabled: Boolean(user), queryFn: loadAccess });
   const currentTitle = [...navigation, ...footerLinks].find((item) =>
     pathname.startsWith(item.to),
   )?.title ?? "StockBook";
@@ -59,6 +64,9 @@ export function StockbookShell({ children }: { children: ReactNode }) {
     if (error) return;
     await navigate({ to: "/auth" });
   }
+
+  if (!access.data || access.isLoading) return <div className="min-h-screen bg-background p-8"><p>{access.isLoading ? "Checking workspace access…" : "Your workspace access is disabled or not assigned. Contact the owner."}</p><button className="mt-4 text-primary" onClick={() => void signOut()}>Sign out</button></div>;
+  if (access.data.role === "staff") return <div className="min-h-screen bg-background"><header className="flex items-center justify-between border-b bg-card px-6 py-4"><Link to="/staff" className="font-display text-lg font-bold">StockBook · Staff</Link><Link to="/entries" className="text-sm font-semibold text-primary">Entries</Link><button onClick={() => void signOut()} className="text-sm font-semibold text-primary">Sign out</button></header><main className="p-6">{children}</main></div>;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -148,6 +156,8 @@ export function StockbookShell({ children }: { children: ReactNode }) {
               <DropdownMenuContent align="end" className="w-52">
                 <DropdownMenuItem onSelect={() => void navigate({ to: "/locations" })}><MapPinned className="mr-2 size-4" /> Managed locations</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => void navigate({ to: "/activity" })}><Activity className="mr-2 size-4" /> Activity log</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void navigate({ to: "/users" })}>Users</DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void navigate({ to: "/settings" })}>Business settings</DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => void navigate({ to: "/profile" })}><Settings2 className="mr-2 size-4" /> Account settings</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
@@ -177,7 +187,7 @@ export function StockbookShell({ children }: { children: ReactNode }) {
         </main>
       </div>
 
-      <nav className="mobile-tab-shadow fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border/80 bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg lg:hidden" aria-label="Mobile navigation">
+      <nav className="mobile-tab-shadow fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-border/80 bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg lg:hidden" aria-label="Mobile navigation">
         {navigation.map(({ title, to, icon: Icon }) => {
           const active = pathname.startsWith(to);
           return (

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, ArrowRight, Boxes, CheckCircle2, Eye, EyeOff, KeyRound, Mail, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, Boxes, Eye, EyeOff, KeyRound, Mail, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,7 @@ import { Label } from "@/components/ui/label";
 import { useStockbookAuth } from "@/hooks/use-stockbook-auth";
 import { routeMeta } from "@/lib/stockbook";
 import { supabase } from "@/integrations/supabase/client";
+import { loadAccess } from "@/lib/stockbook-access";
 
 export const Route = createFileRoute("/auth")({
   head: () => ({ meta: routeMeta("Sign in", "Sign in to your private StockBook trading workspace.") }),
@@ -18,36 +19,22 @@ export const Route = createFileRoute("/auth")({
 function AuthPage() {
   const navigate = useNavigate();
   const { user } = useStockbookAuth();
-  const [mode, setMode] = useState<"signin" | "signup" | "forgot">("signin");
-  const [name, setName] = useState("");
+  const [mode, setMode] = useState<"signin" | "forgot">("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [sentConfirmation, setSentConfirmation] = useState(false);
 
   useEffect(() => {
-    if (user) void navigate({ to: "/dashboard" });
+    if (user) void loadAccess().then((access) => {
+      if (access?.enabled) void navigate({ to: access.role === "staff" ? "/staff" : "/dashboard" });
+    });
   }, [navigate, user]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     try {
-      if (mode === "signup") {
-        const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-          options: { emailRedirectTo: window.location.origin, data: { display_name: name.trim() } },
-        });
-        if (error) throw error;
-        if (!data.session) {
-          setSentConfirmation(true);
-          return;
-        }
-        await navigate({ to: "/dashboard" });
-        return;
-      }
       if (mode === "forgot") {
         const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset-password` });
         if (error) throw error;
@@ -57,7 +44,12 @@ function AuthPage() {
       }
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) throw error;
-      await navigate({ to: "/dashboard" });
+      const access = await loadAccess();
+      if (!access?.enabled) {
+        await supabase.auth.signOut();
+        throw new Error("Your access is disabled or not assigned. Contact the owner.");
+      }
+      await navigate({ to: access.role === "staff" ? "/staff" : "/dashboard" });
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "We couldn't complete that. Please try again.");
     } finally {
@@ -65,8 +57,8 @@ function AuthPage() {
     }
   }
 
-  const title = mode === "signup" ? "A better way to keep trade." : mode === "forgot" ? "Let’s get you back in." : "Welcome back to work.";
-  const description = mode === "signup" ? "Create your private workspace. Your profile is ready as soon as your email is confirmed." : mode === "forgot" ? "Enter your account email and we’ll send a secure password reset link." : "Sign in to pick up right where you left off.";
+  const title = mode === "forgot" ? "Let’s get you back in." : "Welcome back to work.";
+  const description = mode === "forgot" ? "Enter your account email and we’ll send a secure password reset link." : "Sign in to pick up right where you left off.";
 
   return (
     <main className="relative grid min-h-screen overflow-hidden bg-background lg:grid-cols-[1.02fr_0.98fr]">
@@ -89,28 +81,18 @@ function AuthPage() {
         <div className="absolute left-5 top-6 lg:hidden"><Link to="/" className="flex items-center gap-2.5"><span className="flex size-9 items-center justify-center rounded-xl bg-primary"><Boxes className="size-[18px] text-primary-foreground" /></span><span className="font-display text-base font-extrabold tracking-[-0.05em]">StockBook</span></Link></div>
         <div className="w-full max-w-[420px]">
           <div className="mb-8 inline-flex size-12 items-center justify-center rounded-2xl border border-border bg-card text-primary shadow-sm">{mode === "forgot" ? <KeyRound className="size-5" /> : <Mail className="size-5" />}</div>
-          {sentConfirmation ? (
-            <div className="rounded-2xl border border-primary/15 bg-card p-6 shadow-sm sm:p-8">
-              <span className="flex size-11 items-center justify-center rounded-full bg-primary/10 text-primary"><CheckCircle2 className="size-5" /></span>
-              <h2 className="mt-5 font-display text-2xl font-extrabold tracking-[-0.05em]">Check your inbox.</h2>
-              <p className="mt-3 text-sm leading-6 text-muted-foreground">We sent a confirmation link to <span className="font-semibold text-foreground">{email}</span>. Confirm your email to finish setting up your account, then come back to sign in.</p>
-              <Button className="mt-6 w-full" onClick={() => { setSentConfirmation(false); setMode("signin"); }}>Back to sign in</Button>
-            </div>
-          ) : (
-            <>
+          <>
               {mode !== "forgot" && <p className="mb-3 text-[10px] font-bold tracking-[0.17em] text-primary">A LITTLE MORE CLARITY, EVERY DAY</p>}
               <h2 className="font-display text-[32px] font-extrabold leading-tight tracking-[-0.06em]">{title}</h2>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">{description}</p>
               <form className="mt-7 space-y-4" onSubmit={(event) => void submit(event)}>
-                {mode === "signup" && <div className="space-y-2"><Label htmlFor="display-name">Your name</Label><Input id="display-name" autoComplete="name" placeholder="How should we address you?" value={name} onChange={(event) => setName(event.target.value)} required maxLength={120} /></div>}
                 <div className="space-y-2"><Label htmlFor="email">Email address</Label><Input id="email" type="email" inputMode="email" autoComplete="email" placeholder="you@yourbusiness.in" value={email} onChange={(event) => setEmail(event.target.value)} required /></div>
-                {mode !== "forgot" && <div className="space-y-2"><div className="flex items-center justify-between"><Label htmlFor="password">Password</Label>{mode === "signin" && <button type="button" className="text-xs font-semibold text-primary hover:underline" onClick={() => setMode("forgot")}>Forgot password?</button>}</div><div className="relative"><Input id="password" type={showPassword ? "text" : "password"} autoComplete={mode === "signup" ? "new-password" : "current-password"} placeholder="At least 8 characters" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={8} className="pr-11" /><button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)} className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground">{showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}</button></div></div>}
-                <Button type="submit" disabled={busy} className="mt-2 h-11 w-full rounded-lg">{busy ? "One moment…" : mode === "signup" ? "Create your workspace" : mode === "forgot" ? "Send reset link" : "Sign in"}{!busy && <ArrowRight className="size-4" />}</Button>
+                {mode !== "forgot" && <div className="space-y-2"><div className="flex items-center justify-between"><Label htmlFor="password">Password</Label>{mode === "signin" && <button type="button" className="text-xs font-semibold text-primary hover:underline" onClick={() => setMode("forgot")}>Forgot password?</button>}</div><div className="relative"><Input id="password" type={showPassword ? "text" : "password"} autoComplete="current-password" placeholder="At least 8 characters" value={password} onChange={(event) => setPassword(event.target.value)} required minLength={8} className="pr-11" /><button type="button" aria-label={showPassword ? "Hide password" : "Show password"} onClick={() => setShowPassword(!showPassword)} className="absolute inset-y-0 right-0 flex w-10 items-center justify-center text-muted-foreground hover:text-foreground">{showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}</button></div></div>}
+                <Button type="submit" disabled={busy} className="mt-2 h-11 w-full rounded-lg">{busy ? "One moment…" : mode === "forgot" ? "Send reset link" : "Sign in"}{!busy && <ArrowRight className="size-4" />}</Button>
               </form>
-              <div className="mt-6 border-t border-border pt-5 text-center text-xs text-muted-foreground">{mode === "signup" ? <>Already have a workspace? <button className="font-semibold text-primary hover:underline" onClick={() => setMode("signin")}>Sign in</button></> : mode === "forgot" ? <button className="inline-flex items-center gap-1 font-semibold text-primary hover:underline" onClick={() => setMode("signin")}><ArrowLeft className="size-3" /> Back to sign in</button> : <>New to StockBook? <button className="font-semibold text-primary hover:underline" onClick={() => setMode("signup")}>Create an account</button></>}</div>
+              <div className="mt-6 border-t border-border pt-5 text-center text-xs text-muted-foreground">{mode === "forgot" ? <button className="inline-flex items-center gap-1 font-semibold text-primary hover:underline" onClick={() => setMode("signin")}><ArrowLeft className="size-3" /> Back to sign in</button> : "Staff accounts are created by the business owner. Contact your owner for access."}</div>
               <p className="mt-5 text-center text-[10px] leading-relaxed text-muted-foreground/80">By continuing, you agree to keep your account details accurate and your sign-in secure.</p>
-            </>
-          )}
+          </>
         </div>
       </section>
     </main>

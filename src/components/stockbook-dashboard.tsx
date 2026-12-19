@@ -8,7 +8,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { formatIndianNumber, formatRupees, formatUnit } from "@/lib/stockbook";
 import type { Tables } from "@/integrations/supabase/types";
 
-type ItemRow = Tables<"items">;
+type ItemRow = Tables<"items"> & { current_stock?: number };
 type LogRow = Tables<"activity_log">;
 
 async function loadOverview(userId: string) {
@@ -102,8 +102,8 @@ function StatCard({ label, value, note, icon, tone, href }: { label: string; val
 }
 
 function LowStockRow({ item }: { item: ItemRow }) {
-  const percentage = item.low_stock_alert > 0 ? Math.min(100, Math.round((item.opening_stock / item.low_stock_alert) * 100)) : 100;
-  return <Link to="/items" search={{ q: item.name, status: "all", category: "all", sort: "name", direction: "asc", page: 1, view: "cities" }} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-3 transition-colors hover:bg-secondary/45 sm:px-6"><div className="flex min-w-0 items-center gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gold-soft text-gold-deep"><ArrowDownRight className="size-4" /></span><div className="min-w-0"><p className="truncate text-xs font-semibold">{item.name}</p><p className="mt-0.5 truncate text-[10px] text-muted-foreground">{item.category || "Uncategorised"} · Alert at {formatIndianNumber(item.low_stock_alert)} {formatUnit(item.unit, item.low_stock_alert)}</p></div></div><div className="min-w-[88px] text-right"><p className="text-xs font-bold">{formatIndianNumber(item.opening_stock)} <span className="font-normal text-muted-foreground">{formatUnit(item.unit, item.opening_stock)}</span></p><div className="mt-1.5 h-1 w-[88px] overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${percentage <= 40 ? "bg-destructive" : "stockbook-stock-fill"}`} style={{ width: `${percentage}%` }} /></div></div></Link>;
+  const percentage = item.low_stock_alert > 0 ? Math.min(100, Math.round(((item.current_stock ?? item.opening_stock) / item.low_stock_alert) * 100)) : 100;
+  return <Link to="/items" search={{ q: item.name, status: "all", category: "all", sort: "name", direction: "asc", page: 1, view: "cities" }} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-3 transition-colors hover:bg-secondary/45 sm:px-6"><div className="flex min-w-0 items-center gap-3"><span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gold-soft text-gold-deep"><ArrowDownRight className="size-4" /></span><div className="min-w-0"><p className="truncate text-xs font-semibold">{item.name}</p><p className="mt-0.5 truncate text-[10px] text-muted-foreground">{item.category || "Uncategorised"} · Alert at {formatIndianNumber(item.low_stock_alert)} {formatUnit(item.unit, item.low_stock_alert)}</p></div></div><div className="min-w-[88px] text-right"><p className="text-xs font-bold">{formatIndianNumber(item.current_stock ?? item.opening_stock)} <span className="font-normal text-muted-foreground">{formatUnit(item.unit, item.current_stock ?? item.opening_stock)}</span></p><div className="mt-1.5 h-1 w-[88px] overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${percentage <= 40 ? "bg-destructive" : "stockbook-stock-fill"}`} style={{ width: `${percentage}%` }} /></div></div></Link>;
 }
 
 function QuickLink({ href, icon, label, detail }: { href: "/items" | "/customers" | "/suppliers" | "/locations"; icon: React.ReactNode; label: string; detail: string }) {

@@ -16,11 +16,15 @@ import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as AuthenticatedActivityRouteImport } from './routes/_authenticated.activity'
 import { Route as AuthenticatedCustomersRouteImport } from './routes/_authenticated.customers'
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated.dashboard'
+import { Route as AuthenticatedEntriesRouteImport } from './routes/_authenticated.entries'
 import { Route as AuthenticatedItemsRouteImport } from './routes/_authenticated.items'
 import { Route as AuthenticatedLocationsRouteImport } from './routes/_authenticated.locations'
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated.profile'
 import { Route as AuthenticatedSalesmenRouteImport } from './routes/_authenticated.salesmen'
+import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated.settings'
+import { Route as AuthenticatedStaffRouteImport } from './routes/_authenticated.staff'
 import { Route as AuthenticatedSuppliersRouteImport } from './routes/_authenticated.suppliers'
+import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated.users'
 import { Route as AuthenticatedRecordEntityRecordIdRouteImport } from './routes/_authenticated.record.$entity.$recordId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -57,6 +61,11 @@ const AuthenticatedDashboardRoute = AuthenticatedDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedEntriesRoute = AuthenticatedEntriesRouteImport.update({
+  id: '/entries',
+  path: '/entries',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedItemsRoute = AuthenticatedItemsRouteImport.update({
   id: '/items',
   path: '/items',
@@ -77,9 +86,24 @@ const AuthenticatedSalesmenRoute = AuthenticatedSalesmenRouteImport.update({
   path: '/salesmen',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedStaffRoute = AuthenticatedStaffRouteImport.update({
+  id: '/staff',
+  path: '/staff',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedSuppliersRoute = AuthenticatedSuppliersRouteImport.update({
   id: '/suppliers',
   path: '/suppliers',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
+const AuthenticatedUsersRoute = AuthenticatedUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
 const AuthenticatedRecordEntityRecordIdRoute =
@@ -96,11 +120,15 @@ export interface FileRoutesByFullPath {
   '/activity': typeof AuthenticatedActivityRoute
   '/customers': typeof AuthenticatedCustomersRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/entries': typeof AuthenticatedEntriesRoute
   '/items': typeof AuthenticatedItemsRoute
   '/locations': typeof AuthenticatedLocationsRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/salesmen': typeof AuthenticatedSalesmenRoute
+  '/settings': typeof AuthenticatedSettingsRoute
+  '/staff': typeof AuthenticatedStaffRoute
   '/suppliers': typeof AuthenticatedSuppliersRoute
+  '/users': typeof AuthenticatedUsersRoute
   '/record/$entity/$recordId': typeof AuthenticatedRecordEntityRecordIdRoute
 }
 export interface FileRoutesByTo {
@@ -110,11 +138,15 @@ export interface FileRoutesByTo {
   '/activity': typeof AuthenticatedActivityRoute
   '/customers': typeof AuthenticatedCustomersRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
+  '/entries': typeof AuthenticatedEntriesRoute
   '/items': typeof AuthenticatedItemsRoute
   '/locations': typeof AuthenticatedLocationsRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/salesmen': typeof AuthenticatedSalesmenRoute
+  '/settings': typeof AuthenticatedSettingsRoute
+  '/staff': typeof AuthenticatedStaffRoute
   '/suppliers': typeof AuthenticatedSuppliersRoute
+  '/users': typeof AuthenticatedUsersRoute
   '/record/$entity/$recordId': typeof AuthenticatedRecordEntityRecordIdRoute
 }
 export interface FileRoutesById {
@@ -126,11 +158,15 @@ export interface FileRoutesById {
   '/_authenticated/activity': typeof AuthenticatedActivityRoute
   '/_authenticated/customers': typeof AuthenticatedCustomersRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
+  '/_authenticated/entries': typeof AuthenticatedEntriesRoute
   '/_authenticated/items': typeof AuthenticatedItemsRoute
   '/_authenticated/locations': typeof AuthenticatedLocationsRoute
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
   '/_authenticated/salesmen': typeof AuthenticatedSalesmenRoute
+  '/_authenticated/settings': typeof AuthenticatedSettingsRoute
+  '/_authenticated/staff': typeof AuthenticatedStaffRoute
   '/_authenticated/suppliers': typeof AuthenticatedSuppliersRoute
+  '/_authenticated/users': typeof AuthenticatedUsersRoute
   '/_authenticated/record/$entity/$recordId': typeof AuthenticatedRecordEntityRecordIdRoute
 }
 export interface FileRouteTypes {
@@ -142,11 +178,15 @@ export interface FileRouteTypes {
     | '/activity'
     | '/customers'
     | '/dashboard'
+    | '/entries'
     | '/items'
     | '/locations'
     | '/profile'
     | '/salesmen'
+    | '/settings'
+    | '/staff'
     | '/suppliers'
+    | '/users'
     | '/record/$entity/$recordId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -156,11 +196,15 @@ export interface FileRouteTypes {
     | '/activity'
     | '/customers'
     | '/dashboard'
+    | '/entries'
     | '/items'
     | '/locations'
     | '/profile'
     | '/salesmen'
+    | '/settings'
+    | '/staff'
     | '/suppliers'
+    | '/users'
     | '/record/$entity/$recordId'
   id:
     | '__root__'
@@ -171,11 +215,15 @@ export interface FileRouteTypes {
     | '/_authenticated/activity'
     | '/_authenticated/customers'
     | '/_authenticated/dashboard'
+    | '/_authenticated/entries'
     | '/_authenticated/items'
     | '/_authenticated/locations'
     | '/_authenticated/profile'
     | '/_authenticated/salesmen'
+    | '/_authenticated/settings'
+    | '/_authenticated/staff'
     | '/_authenticated/suppliers'
+    | '/_authenticated/users'
     | '/_authenticated/record/$entity/$recordId'
   fileRoutesById: FileRoutesById
 }
@@ -237,6 +285,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDashboardRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/entries': {
+      id: '/_authenticated/entries'
+      path: '/entries'
+      fullPath: '/entries'
+      preLoaderRoute: typeof AuthenticatedEntriesRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/items': {
       id: '/_authenticated/items'
       path: '/items'
@@ -265,11 +320,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSalesmenRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/settings': {
+      id: '/_authenticated/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AuthenticatedSettingsRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/staff': {
+      id: '/_authenticated/staff'
+      path: '/staff'
+      fullPath: '/staff'
+      preLoaderRoute: typeof AuthenticatedStaffRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/suppliers': {
       id: '/_authenticated/suppliers'
       path: '/suppliers'
       fullPath: '/suppliers'
       preLoaderRoute: typeof AuthenticatedSuppliersRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
+    '/_authenticated/users': {
+      id: '/_authenticated/users'
+      path: '/users'
+      fullPath: '/users'
+      preLoaderRoute: typeof AuthenticatedUsersRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
     '/_authenticated/record/$entity/$recordId': {
@@ -286,11 +362,15 @@ interface AuthenticatedRouteChildren {
   AuthenticatedActivityRoute: typeof AuthenticatedActivityRoute
   AuthenticatedCustomersRoute: typeof AuthenticatedCustomersRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
+  AuthenticatedEntriesRoute: typeof AuthenticatedEntriesRoute
   AuthenticatedItemsRoute: typeof AuthenticatedItemsRoute
   AuthenticatedLocationsRoute: typeof AuthenticatedLocationsRoute
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
   AuthenticatedSalesmenRoute: typeof AuthenticatedSalesmenRoute
+  AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
+  AuthenticatedStaffRoute: typeof AuthenticatedStaffRoute
   AuthenticatedSuppliersRoute: typeof AuthenticatedSuppliersRoute
+  AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
   AuthenticatedRecordEntityRecordIdRoute: typeof AuthenticatedRecordEntityRecordIdRoute
 }
 
@@ -298,11 +378,15 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedActivityRoute: AuthenticatedActivityRoute,
   AuthenticatedCustomersRoute: AuthenticatedCustomersRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,
+  AuthenticatedEntriesRoute: AuthenticatedEntriesRoute,
   AuthenticatedItemsRoute: AuthenticatedItemsRoute,
   AuthenticatedLocationsRoute: AuthenticatedLocationsRoute,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
   AuthenticatedSalesmenRoute: AuthenticatedSalesmenRoute,
+  AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
+  AuthenticatedStaffRoute: AuthenticatedStaffRoute,
   AuthenticatedSuppliersRoute: AuthenticatedSuppliersRoute,
+  AuthenticatedUsersRoute: AuthenticatedUsersRoute,
   AuthenticatedRecordEntityRecordIdRoute:
     AuthenticatedRecordEntityRecordIdRoute,
 }

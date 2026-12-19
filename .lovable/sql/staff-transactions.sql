@@ -1,0 +1,60 @@
+CREATE TABLE public.trading_entries(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),owner_id uuid NOT NULL DEFAULT public.stockbook_owner_id(),created_by uuid NOT NULL DEFAULT auth.uid(),created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now(),deleted_at timestamptz,deleted_by uuid,kind text NOT NULL CHECK(kind IN ('sales','purchases','payments','returns','adjustments')),item_id uuid REFERENCES public.items(id),customer_id uuid REFERENCES public.customers(id),supplier_id uuid REFERENCES public.suppliers(id),quantity numeric(14,3) NOT NULL DEFAULT 0,rate numeric(14,2) NOT NULL DEFAULT 0 CHECK(rate>=0),landed_expense numeric(14,2) NOT NULL DEFAULT 0 CHECK(landed_expense>=0),payment_amount numeric(14,2) NOT NULL DEFAULT 0 CHECK(payment_amount>=0),direction text NOT NULL DEFAULT 'in' CHECK(direction IN ('in','out')),notes text NOT NULL DEFAULT '',total_amount numeric GENERATED ALWAYS AS (CASE WHEN kind='payments' THEN payment_amount WHEN kind='adjustments' THEN 0 ELSE quantity*rate+CASE WHEN kind='purchases' THEN landed_expense ELSE 0 END END) STORED);
+CREATE INDEX trading_entries_owner_created_idx ON public.trading_entries(owner_id,created_at,id);
+CREATE INDEX trading_entries_creator_created_idx ON public.trading_entries(created_by,created_at);
+CREATE INDEX trading_entries_item_idx ON public.trading_entries(item_id,created_at,id);
+CREATE INDEX trading_entries_customer_idx ON public.trading_entries(customer_id);
+CREATE INDEX trading_entries_supplier_idx ON public.trading_entries(supplier_id);
+GRANT SELECT,INSERT,UPDATE ON public.trading_entries TO authenticated; GRANT ALL ON public.trading_entries TO service_role; ALTER TABLE public.trading_entries ENABLE ROW LEVEL SECURITY;
+CREATE FUNCTION public.stockbook_permission(p_kind text) RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$ SELECT coalesce((permissions->>p_kind)::boolean,false) FROM public.user_roles WHERE user_id=(select auth.uid()) AND enabled $$;
+REVOKE EXECUTE ON FUNCTION public.stockbook_permission(text) FROM public,anon; GRANT EXECUTE ON FUNCTION public.stockbook_permission(text) TO authenticated,service_role;
+CREATE POLICY entries_read ON public.trading_entries FOR SELECT TO authenticated USING(owner_id=(select public.stockbook_owner_id()));
+CREATE POLICY entries_insert ON public.trading_entries FOR INSERT TO authenticated WITH CHECK(owner_id=(select public.stockbook_owner_id()) AND created_by=(select auth.uid()) AND ((select public.stockbook_is_owner()) OR public.stockbook_permission(kind)));
+CREATE POLICY entries_update ON public.trading_entries FOR UPDATE TO authenticated USING(owner_id=(select public.stockbook_owner_id()) AND ((select public.stockbook_is_owner()) OR (created_by=(select auth.uid()) AND created_at>now()-interval '24 hours' AND created_at<=now() AND (select public.stockbook_permission('edit_own') OR public.stockbook_permission('delete_own'))))) WITH CHECK(owner_id=(select public.stockbook_owner_id()) AND ((select public.stockbook_is_owner()) OR (created_by=(select auth.uid()) AND created_at>now()-interval '24 hours' AND created_at<=now())));
+CREATE FUNCTION public.stockbook_validate_entry() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ DECLARE v_owner uuid:=public.stockbook_owner_id(); v_owner_role boolean:=public.stockbook_is_owner(); BEGIN
+ IF v_owner IS NULL OR NEW.owner_id<>v_owner THEN RAISE EXCEPTION 'Active workspace access required'; END IF;
+ IF TG_OP='UPDATE' THEN
+  IF NEW.id<>OLD.id OR NEW.owner_id<>OLD.owner_id OR NEW.created_by<>OLD.created_by OR NEW.created_at<>OLD.created_at OR NEW.kind<>OLD.kind THEN RAISE EXCEPTION 'Entry identity and type cannot change'; END IF;
+  IF NOT v_owner_role THEN
+   IF OLD.created_by<>(select auth.uid()) OR OLD.created_at<=now()-interval '24 hours' OR OLD.created_at>now() THEN RAISE EXCEPTION 'Only your own entries within 24 hours can be changed'; END IF;
+   IF NEW.deleted_at IS DISTINCT FROM OLD.deleted_at THEN
+    IF NOT public.stockbook_permission('delete_own') OR NOT public.stockbook_permission(OLD.kind) THEN RAISE EXCEPTION 'Delete permission required'; END IF;
+    IF (to_jsonb(NEW)-ARRAY['deleted_at','deleted_by','updated_at','total_amount']) IS DISTINCT FROM (to_jsonb(OLD)-ARRAY['deleted_at','deleted_by','updated_at','total_amount']) THEN RAISE EXCEPTION 'Archive must not change entry values'; END IF;
+   ELSIF NOT public.stockbook_permission('edit_own') OR NOT public.stockbook_permission(OLD.kind) THEN RAISE EXCEPTION 'Edit permission required'; END IF;
+  END IF;
+ ELSE
+  IF NEW.created_by<>(select auth.uid()) OR NEW.created_at<>now() OR NEW.deleted_at IS NOT NULL OR NEW.deleted_by IS NOT NULL THEN RAISE EXCEPTION 'Creator and time must use database defaults'; END IF;
+ END IF;
+ IF NOT v_owner_role AND NOT public.stockbook_permission(NEW.kind) THEN RAISE EXCEPTION 'Entry type not permitted'; END IF;
+ IF NEW.item_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.items WHERE id=NEW.item_id AND created_by=v_owner AND deleted_at IS NULL) THEN RAISE EXCEPTION 'Choose an available workspace item'; END IF;
+ IF NEW.customer_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.customers WHERE id=NEW.customer_id AND created_by=v_owner AND deleted_at IS NULL) THEN RAISE EXCEPTION 'Choose an available workspace customer'; END IF;
+ IF NEW.supplier_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.suppliers WHERE id=NEW.supplier_id AND created_by=v_owner AND deleted_at IS NULL) THEN RAISE EXCEPTION 'Choose an available workspace supplier'; END IF;
+ IF NEW.kind<>'payments' AND (NEW.item_id IS NULL OR NEW.quantity<=0) THEN RAISE EXCEPTION 'An item and positive quantity are required'; END IF;
+ IF NEW.kind='sales' AND (NEW.customer_id IS NULL OR NEW.supplier_id IS NOT NULL) THEN RAISE EXCEPTION 'A sale needs one customer'; END IF;
+ IF NEW.kind='purchases' AND (NEW.supplier_id IS NULL OR NEW.customer_id IS NOT NULL) THEN RAISE EXCEPTION 'A purchase needs one supplier'; END IF;
+ IF NEW.kind IN ('payments','returns') AND ((NEW.customer_id IS NULL)=(NEW.supplier_id IS NULL)) THEN RAISE EXCEPTION 'Choose exactly one customer or supplier'; END IF;
+ IF NEW.kind='returns' AND ((NEW.customer_id IS NOT NULL AND NEW.direction<>'in') OR (NEW.supplier_id IS NOT NULL AND NEW.direction<>'out')) THEN RAISE EXCEPTION 'Customer returns come in; supplier returns go out'; END IF;
+ IF NEW.kind='payments' AND (NEW.payment_amount<=0 OR NEW.item_id IS NOT NULL OR NEW.quantity<>0 OR NEW.rate<>0) THEN RAISE EXCEPTION 'A payment needs a positive amount and no stock movement'; END IF;
+ IF NEW.kind<>'purchases' AND NEW.landed_expense<>0 THEN RAISE EXCEPTION 'Landed expenses apply to purchases only'; END IF;
+ NEW.updated_at:=now(); IF TG_OP='UPDATE' AND NEW.deleted_at IS DISTINCT FROM OLD.deleted_at THEN NEW.deleted_by:=CASE WHEN NEW.deleted_at IS NULL THEN NULL ELSE (select auth.uid()) END; END IF; RETURN NEW;
+END $$;
+REVOKE EXECUTE ON FUNCTION public.stockbook_validate_entry() FROM public,anon,authenticated;
+CREATE TRIGGER entries_validate BEFORE INSERT OR UPDATE ON public.trading_entries FOR EACH ROW EXECUTE FUNCTION public.stockbook_validate_entry();
+CREATE FUNCTION public.stockbook_audit_entry() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ BEGIN INSERT INTO public.activity_log(entity_type,record_id,action,actor_id,record_owner_id,created_by,old_values,new_values) VALUES('trading_entries',NEW.id,CASE WHEN TG_OP='INSERT' THEN 'create' ELSE 'update' END,(select auth.uid()),NEW.owner_id,(select auth.uid()),CASE WHEN TG_OP='UPDATE' THEN to_jsonb(OLD) ELSE NULL END,to_jsonb(NEW));RETURN NEW;END $$;
+REVOKE EXECUTE ON FUNCTION public.stockbook_audit_entry() FROM public,anon,authenticated;
+CREATE TRIGGER entries_audit AFTER INSERT OR UPDATE ON public.trading_entries FOR EACH ROW EXECUTE FUNCTION public.stockbook_audit_entry();
+CREATE FUNCTION public.stockbook_inventory(p_item uuid) RETURNS TABLE(current_stock numeric,average_cost numeric,stock_value numeric) LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=public AS $$ DECLARE v_stock numeric;v_cost numeric;v_entry record;v_in boolean;v_rate numeric; BEGIN
+ SELECT i.opening_stock,coalesce(c.opening_cost,0) INTO v_stock,v_cost FROM public.items i LEFT JOIN public.item_costs c ON c.item_id=i.id WHERE i.id=p_item AND i.created_by=(select public.stockbook_owner_id()); IF NOT FOUND THEN RETURN; END IF;
+ FOR v_entry IN SELECT * FROM public.trading_entries WHERE item_id=p_item AND owner_id=(select public.stockbook_owner_id()) AND deleted_at IS NULL ORDER BY created_at,id LOOP
+  v_in:=v_entry.kind='purchases' OR (v_entry.kind IN ('returns','adjustments') AND v_entry.direction='in');
+  IF v_in THEN
+   v_rate:=CASE WHEN v_entry.kind='purchases' THEN v_entry.rate+v_entry.landed_expense/v_entry.quantity ELSE v_cost END;
+   IF v_stock+v_entry.quantity>0 THEN v_cost:=(greatest(v_stock,0)*v_cost+v_entry.quantity*v_rate)/(greatest(v_stock,0)+v_entry.quantity);END IF;
+   v_stock:=v_stock+v_entry.quantity;
+  ELSE v_stock:=v_stock-v_entry.quantity;END IF;
+ END LOOP;RETURN QUERY SELECT v_stock,v_cost,v_stock*v_cost;END $$;
+REVOKE EXECUTE ON FUNCTION public.stockbook_inventory(uuid) FROM public,anon;GRANT EXECUTE ON FUNCTION public.stockbook_inventory(uuid) TO authenticated;
+CREATE FUNCTION public.stockbook_stock(p_query text DEFAULT '',p_offset integer DEFAULT 0) RETURNS TABLE(id uuid,name text,unit text,current_stock numeric,average_cost numeric,stock_value numeric) LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$ SELECT i.id,i.name,i.unit,s.current_stock,s.average_cost,s.stock_value FROM public.items i CROSS JOIN LATERAL public.stockbook_inventory(i.id) s WHERE i.created_by=(select public.stockbook_owner_id()) AND i.deleted_at IS NULL AND i.is_active AND i.name ILIKE '%'||p_query||'%' ORDER BY i.name,i.id LIMIT 25 OFFSET greatest(0,p_offset) $$;
+CREATE FUNCTION public.stockbook_customer_balances(p_query text DEFAULT '',p_offset integer DEFAULT 0) RETURNS TABLE(id uuid,name text,outstanding numeric) LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$ SELECT c.id,c.name,coalesce((SELECT sum(CASE WHEN e.kind='sales' THEN e.total_amount WHEN e.kind='returns' THEN -e.total_amount WHEN e.kind='payments' THEN CASE WHEN e.direction='in' THEN -e.total_amount ELSE e.total_amount END ELSE 0 END) FROM public.trading_entries e WHERE e.customer_id=c.id AND e.owner_id=(select public.stockbook_owner_id()) AND e.deleted_at IS NULL),0) FROM public.customers c WHERE c.created_by=(select public.stockbook_owner_id()) AND c.deleted_at IS NULL AND c.name ILIKE '%'||p_query||'%' ORDER BY c.name,c.id LIMIT 25 OFFSET greatest(0,p_offset) $$;
+CREATE FUNCTION public.stockbook_supplier_names(p_query text DEFAULT '',p_offset integer DEFAULT 0) RETURNS TABLE(id uuid,name text) LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$ SELECT id,name FROM public.suppliers WHERE created_by=(select public.stockbook_owner_id()) AND deleted_at IS NULL AND name ILIKE '%'||p_query||'%' ORDER BY name,id LIMIT 25 OFFSET greatest(0,p_offset) $$;
+REVOKE EXECUTE ON FUNCTION public.stockbook_stock(text,integer),public.stockbook_customer_balances(text,integer),public.stockbook_supplier_names(text,integer) FROM public,anon;GRANT EXECUTE ON FUNCTION public.stockbook_stock(text,integer),public.stockbook_customer_balances(text,integer),public.stockbook_supplier_names(text,integer) TO authenticated;
+CREATE OR REPLACE VIEW public.items_catalogue WITH(security_invoker=true) AS SELECT i.id,i.name,i.category,i.unit,i.selling_price,i.opening_stock,i.low_stock_alert,i.is_active,i.created_by,i.created_at,i.updated_at,i.deleted_at,i.deleted_by,(i.is_active AND i.low_stock_alert>0 AND s.current_stock<=i.low_stock_alert) AS is_low_stock,coalesce(c.opening_cost,0)::numeric(14,2) AS opening_cost,s.current_stock::numeric(14,3) AS current_stock,s.average_cost::numeric(14,2) AS average_cost,s.stock_value FROM public.items i LEFT JOIN public.item_costs c ON c.item_id=i.id CROSS JOIN LATERAL public.stockbook_inventory(i.id) s;

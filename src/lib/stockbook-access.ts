@@ -1,0 +1,28 @@
+import { supabase } from "@/integrations/supabase/client";
+export const staffPermissions = [
+  "sales",
+  "purchases",
+  "payments",
+  "returns",
+  "adjustments",
+  "edit_own",
+  "delete_own",
+] as const;
+export type StaffPermission = (typeof staffPermissions)[number];
+export async function loadAccess() {
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+  if (error || !user) return null;
+  const result = await supabase
+    .from("user_roles")
+    .select("user_id,owner_id,role,enabled,permissions")
+    .eq("user_id", user.id)
+    .maybeSingle();
+  if (result.error) throw result.error;
+  return result.data;
+}
+export function financialYearLabel(start: number) {
+  return `1 April ${start} – 31 March ${start + 1}`;
+}

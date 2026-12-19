@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Access architecture
+- Store membership roles in `user_roles`, never in profiles or editable user metadata; all privileged handlers verify the caller's active owner role before using the admin client.
+- Keep opening-cost storage in `item_costs`; membership-checked staff projections may return purchase/landed costs and stock value, but never owner catalogue, contact, audit or profit/analytics data.
+
+- Enforce entry creator/time immutability and per-type edit/archive permissions in database triggers as well as RLS; staff changes expire strictly at 24 hours.
