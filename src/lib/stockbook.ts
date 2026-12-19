@@ -1,0 +1,54 @@
+export const STOCKBOOK_UNITS = ["piece", "dozen", "kg", "packet", "bunch"] as const;
+
+export type StockbookUnit = (typeof STOCKBOOK_UNITS)[number];
+export type StockbookEntity = "items" | "customers" | "suppliers" | "salesmen";
+
+export const ENTITY_LABELS: Record<StockbookEntity, { singular: string; plural: string; eyebrow: string }> = {
+  items: { singular: "Item", plural: "Items", eyebrow: "CATALOGUE" },
+  customers: { singular: "Customer", plural: "Customers", eyebrow: "RELATIONSHIPS" },
+  suppliers: { singular: "Supplier", plural: "Suppliers", eyebrow: "RELATIONSHIPS" },
+  salesmen: { singular: "Salesman", plural: "Sales team", eyebrow: "PEOPLE" },
+};
+
+const indianNumber = new Intl.NumberFormat("en-IN", {
+  maximumFractionDigits: 2,
+});
+
+export function formatIndianNumber(value: number): string {
+  return indianNumber.format(Number.isFinite(value) ? value : 0);
+}
+
+export function formatRupees(value: number): string {
+  return `₹${formatIndianNumber(value)}`;
+}
+
+export function calculateOpeningStockValue(
+  items: ReadonlyArray<{ opening_stock: number; selling_price: number }>,
+): number {
+  return items.reduce((total, item) => total + item.opening_stock * item.selling_price, 0);
+}
+
+export function isLowStock(item: { opening_stock: number; low_stock_alert: number }): boolean {
+  return item.low_stock_alert > 0 && item.opening_stock <= item.low_stock_alert;
+}
+
+export function formatUnit(unit: string, quantity?: number): string {
+  const count = quantity ?? 1;
+  if (unit === "piece") return count === 1 ? "piece" : "pieces";
+  if (unit === "dozen") return count === 1 ? "dozen" : "dozen";
+  if (unit === "kg") return "kg";
+  if (unit === "packet") return count === 1 ? "packet" : "packets";
+  if (unit === "bunch") return count === 1 ? "bunch" : "bunches";
+  return unit;
+}
+
+export function routeMeta(title: string, description: string) {
+  return [
+    { title: `${title} — StockBook` },
+    { name: "description", content: description },
+    { property: "og:title", content: `${title} — StockBook` },
+    { property: "og:description", content: description },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary_large_image" },
+  ];
+}

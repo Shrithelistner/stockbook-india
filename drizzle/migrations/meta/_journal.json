@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1797642704098,
+      "tag": "0000_stockbook_business_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797642731901,
+      "tag": "0001_stockbook_relation_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797642793043,
+      "tag": "0002_stockbook_state_owner_defaults",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797642848801,
+      "tag": "0003_stockbook_inventory_summary",
+      "breakpoints": true
+    }
+  ]
+}

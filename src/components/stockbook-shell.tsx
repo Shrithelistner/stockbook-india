@@ -1,0 +1,149 @@
+import type { ReactNode } from "react";
+import { Link, useRouterState } from "@tanstack/react-router";
+import {
+  Activity,
+  ArrowUpRight,
+  Boxes,
+  Building2,
+  ChevronRight,
+  CircleHelp,
+  Home,
+  MapPinned,
+  Package2,
+  Settings2,
+  Store,
+  UsersRound,
+} from "lucide-react";
+
+const navigation = [
+  { title: "Overview", to: "/", icon: Home, section: "WORKSPACE" },
+  { title: "Items", to: "/items", icon: Package2, section: "CATALOGUE" },
+  { title: "Customers", to: "/customers", icon: UsersRound, section: "RELATIONSHIPS" },
+  { title: "Suppliers", to: "/suppliers", icon: Store, section: "RELATIONSHIPS" },
+  { title: "Sales team", to: "/salesmen", icon: Building2, section: "PEOPLE" },
+] as const;
+
+const footerLinks = [
+  { title: "Locations", to: "/locations", icon: MapPinned },
+  { title: "Activity log", to: "/activity", icon: Activity },
+] as const;
+
+export function StockbookShell({ children }: { children: ReactNode }) {
+  const pathname = useRouterState({ select: (router) => router.location.pathname });
+  const currentTitle = [...navigation, ...footerLinks].find((item) =>
+    item.to === "/" ? pathname === "/" : pathname.startsWith(item.to),
+  )?.title ?? "StockBook";
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[252px] flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
+        <div className="flex h-[88px] items-center gap-3 px-6">
+          <BrandMark />
+          <div>
+            <div className="font-display text-[18px] font-extrabold tracking-[-0.06em] text-sidebar-foreground">StockBook</div>
+            <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-sidebar-foreground/55">TRADE, IN ORDER</div>
+          </div>
+        </div>
+
+        <div className="mx-4 mb-5 rounded-xl border border-sidebar-border bg-sidebar-accent/70 px-3 py-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] font-semibold uppercase tracking-[0.17em] text-sidebar-foreground/55">Your workspace</span>
+            <ChevronRight className="size-3.5 text-sidebar-foreground/45" />
+          </div>
+          <div className="mt-1.5 truncate text-sm font-semibold text-sidebar-foreground">Trading desk</div>
+          <div className="mt-1 text-[11px] text-sidebar-foreground/55">India · INR</div>
+        </div>
+
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-5" aria-label="Main navigation">
+          {(["WORKSPACE", "CATALOGUE", "RELATIONSHIPS", "PEOPLE"] as const).map((section) => {
+            const links = navigation.filter((item) => item.section === section);
+            if (links.length === 0) return null;
+            return (
+              <div key={section}>
+                <p className="mb-1.5 px-3 text-[10px] font-bold tracking-[0.18em] text-sidebar-foreground/40">{section}</p>
+                <div className="space-y-1">
+                  {links.map(({ title, to, icon: Icon }) => {
+                    const active = to === "/" ? pathname === "/" : pathname.startsWith(to);
+                    return (
+                      <Link
+                        key={to}
+                        to={to}
+                        aria-current={active ? "page" : undefined}
+                        className={`group flex h-10 items-center gap-3 rounded-lg px-3 text-[13px] font-medium transition-colors ${active ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm" : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-foreground"}`}
+                      >
+                        <Icon className={`size-[17px] shrink-0 ${active ? "" : "opacity-75 group-hover:opacity-100"}`} strokeWidth={1.8} />
+                        <span className="flex-1">{title}</span>
+                        {active && <span className="size-1.5 rounded-full bg-current opacity-65" />}
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+
+          <div>
+            <p className="mb-1.5 px-3 text-[10px] font-bold tracking-[0.18em] text-sidebar-foreground/40">SETTINGS</p>
+            <div className="space-y-1">
+              {footerLinks.map(({ title, to, icon: Icon }) => {
+                const active = pathname.startsWith(to);
+                return (
+                  <Link key={to} to={to} className={`flex h-10 items-center gap-3 rounded-lg px-3 text-[13px] font-medium transition-colors ${active ? "bg-sidebar-primary text-sidebar-primary-foreground" : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-foreground"}`}>
+                    <Icon className="size-[17px] shrink-0 opacity-80" strokeWidth={1.8} />
+                    {title}
+                  </Link>
+                );
+              })}
+            </div>
+          </div>
+        </nav>
+
+        <div className="m-3 rounded-xl border border-sidebar-border bg-sidebar-accent/50 p-3.5">
+          <div className="mb-2 flex size-8 items-center justify-center rounded-lg bg-sidebar-primary/15 text-sidebar-primary"><CircleHelp className="size-4" /></div>
+          <p className="text-xs font-semibold">A little help goes a long way</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-sidebar-foreground/55">Keep your catalogue tidy and the rest follows.</p>
+          <span className="mt-2 inline-flex items-center gap-1 text-[11px] font-semibold text-sidebar-primary">Getting started <ArrowUpRight className="size-3" /></span>
+        </div>
+      </aside>
+
+      <div className="min-h-screen lg:pl-[252px]">
+        <header className="sticky top-0 z-20 flex h-[68px] items-center justify-between border-b border-border/70 bg-background/90 px-4 backdrop-blur-md sm:px-7 lg:px-9">
+          <div className="flex min-w-0 items-center gap-2 text-sm">
+            <span className="truncate text-muted-foreground">Workspace</span>
+            <ChevronRight className="size-3.5 shrink-0 text-muted-foreground/50" />
+            <span className="truncate font-semibold text-foreground">{currentTitle}</span>
+          </div>
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            <Link to="/locations" aria-label="Manage locations" className="flex size-9 items-center justify-center rounded-full border border-border bg-card text-muted-foreground transition-colors hover:bg-accent hover:text-foreground lg:hidden"><Settings2 className="size-4" /></Link>
+            <span className="hidden rounded-full border border-border bg-card px-3 py-1.5 text-[11px] font-semibold tracking-wide text-muted-foreground sm:inline-flex">INDIA · ₹ INR</span>
+            <div className="flex size-9 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">S</div>
+          </div>
+        </header>
+
+        <main className="mx-auto min-h-[calc(100vh-68px)] max-w-[1600px] px-4 pb-28 pt-6 sm:px-7 sm:pt-8 lg:px-10 lg:pb-10">
+          {children}
+        </main>
+      </div>
+
+      <nav className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border/80 bg-card/95 pb-[env(safe-area-inset-bottom)] shadow-[0_-8px_24px_-22px_oklch(0.2_0.04_158_/_35%)] backdrop-blur-lg lg:hidden" aria-label="Mobile navigation">
+        {navigation.map(({ title, to, icon: Icon }) => {
+          const active = to === "/" ? pathname === "/" : pathname.startsWith(to);
+          return (
+            <Link key={to} to={to} className={`flex min-h-[60px] flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${active ? "text-primary" : "text-muted-foreground"}`}>
+              <span className={`flex size-8 items-center justify-center rounded-xl ${active ? "bg-primary/10" : ""}`}><Icon className="size-[18px]" strokeWidth={active ? 2.2 : 1.8} /></span>
+              <span>{title === "Overview" ? "Home" : title === "Sales team" ? "Team" : title}</span>
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}
+
+function BrandMark() {
+  return (
+    <span className="relative flex size-10 shrink-0 items-center justify-center rounded-[13px] bg-sidebar-primary shadow-[0_8px_22px_-12px_oklch(0.77_0.11_83_/_50%)]">
+      <Boxes className="size-[21px] text-sidebar-primary-foreground" strokeWidth={1.8} />
+    </span>
+  );
+}
