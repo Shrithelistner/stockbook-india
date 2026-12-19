@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vitest";
 
-import { calculateStockValue, formatIndianNumber, formatRupees, formatUnit, isLowStock, STOCKBOOK_CATEGORIES, STOCKBOOK_UNITS } from "@/lib/stockbook";
+import {
+  calculateStockValue,
+  formatIndianNumber,
+  formatRupees,
+  formatUnit,
+  isLowStock,
+  STOCKBOOK_CATEGORIES,
+  STOCKBOOK_UNITS,
+} from "@/lib/stockbook";
 
 describe("StockBook trade calculations and display", () => {
   it("formats Indian number groups and Indian rupees", () => {
@@ -9,10 +17,12 @@ describe("StockBook trade calculations and display", () => {
   });
 
   it("values current stock at average cost, never a selling price", () => {
-    expect(calculateStockValue([
-      { opening_stock: 10, opening_cost: 35, current_stock: 12, average_cost: 40 },
-      { opening_stock: 3, opening_cost: 125, current_stock: 3, average_cost: 125 },
-    ])).toBe(855);
+    expect(
+      calculateStockValue([
+        { opening_stock: 10, opening_cost: 35, current_stock: 12, average_cost: 40 },
+        { opening_stock: 3, opening_cost: 125, current_stock: 3, average_cost: 125 },
+      ]),
+    ).toBe(855);
   });
 
   it("uses opening stock and opening cost until purchases provide current stock and average cost", () => {
@@ -26,7 +36,16 @@ describe("StockBook trade calculations and display", () => {
   });
 
   it("starts item categories with the trade groups named for StockBook", () => {
-    expect(STOCKBOOK_CATEGORIES.slice(0, 8)).toEqual(["Maala", "Plates", "Toran", "Ghanti", "Moti", "Ghungroo", "Plastic Beads", "Glass Beads"]);
+    expect(STOCKBOOK_CATEGORIES.slice(0, 8)).toEqual([
+      "Maala",
+      "Plates",
+      "Toran",
+      "Ghanti",
+      "Moti",
+      "Ghungroo",
+      "Plastic Beads",
+      "Glass Beads",
+    ]);
   });
 
   it("flags stock at or below its configured alert, but leaves unconfigured alerts alone", () => {

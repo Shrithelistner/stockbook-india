@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Plus, Pencil, Archive, ReceiptText } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -21,12 +21,20 @@ import {
 } from "@/components/ui/sheet";
 import { supabase } from "@/integrations/supabase/client";
 import { useStockbookAuth } from "@/hooks/use-stockbook-auth";
+import { useDebouncedSearchText, useDebouncedValue } from "@/hooks/use-debounced-search";
 import { loadAccess } from "@/lib/stockbook-access";
 import { entryKinds, entryTotal, canChangeEntry, type EntryKind } from "@/lib/stockbook-entries";
-import { formatRupees, formatIndianNumber } from "@/lib/stockbook";
+import { formatRupees, formatIndianNumber, formatUnit } from "@/lib/stockbook";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Entry = Tables<"trading_entries">;
+// Names come from joined tables. Staff cannot read those tables directly, so they may be missing.
+type EntryRow = Entry & {
+  items?: { name: string; unit: string } | null;
+  customers?: { name: string } | null;
+  suppliers?: { name: string } | null;
+};
+const ENTRY_COLUMNS_WITH_NAMES = "*, items(name,unit), customers(name), suppliers(name)";
 type EntrySearch = { q: string; kind: string; status: string; sort: string; page: number };
 function RecordPicker({
   type,
@@ -39,10 +47,14 @@ function RecordPicker({
 }) {
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
+  // Wait for a pause in typing before asking the database; stock lookups are the heaviest call.
+  const debouncedQ = useDebouncedValue(q, 300);
   const result = useQuery({
-    queryKey: ["stockbook", "entry-picker", type, q, page],
+    queryKey: ["stockbook", "entry-picker", type, debouncedQ, page],
+    placeholderData: keepPreviousData,
+    staleTime: 30_000,
     queryFn: async () => {
-      const args = { p_query: q, p_offset: page * 25 };
+      const args = { p_query: debouncedQ, p_offset: page * 25 };
       const r =
         type === "item"
           ? await supabase.rpc("stockbook_stock", args)
@@ -111,7 +123,14 @@ export function EntriesPage({
 }) {
   const { user } = useStockbookAuth();
   const qc = useQueryClient();
-  const access = useQuery({ queryKey: ["stockbook", "access", user?.id], queryFn: loadAccess });
+  const [searchText, setSearchText] = useDebouncedSearchText(search.q, (q) =>
+    onSearchChange({ q, page: 1 }),
+  );
+  const access = useQuery({
+    queryKey: ["stockbook", "access", user?.id],
+    queryFn: loadAccess,
+    staleTime: 60_000,
+  });
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Entry | null>(null);
   const [kind, setKind] = useState<EntryKind>("sales");
@@ -135,17 +154,25 @@ export function EntriesPage({
   const permitted = entryKinds.filter((k) => owner || permissions[k] === true);
   const rows = useQuery({
     queryKey: ["stockbook", "entries", search],
+    placeholderData: keepPreviousData,
     queryFn: async () => {
-      let r = supabase.from("trading_entries").select("*", { count: "exact" });
-      r = search.status === "archived" ? r.not("deleted_at", "is", null) : r.is("deleted_at", null);
-      if (entryKinds.includes(search.kind as EntryKind)) r = r.eq("kind", search.kind);
-      if (search.q.trim()) r = r.ilike("notes", `%${search.q.replaceAll("%", "")}%`);
-      const result = await r
-        .order("created_at", { ascending: search.sort === "oldest" })
-        .order("id")
-        .range(Math.max(0, search.page - 1) * 25, Math.max(0, search.page - 1) * 25 + 24);
+      const load = async (columns: string) => {
+        let r = supabase.from("trading_entries").select(columns, { count: "exact" });
+        r =
+          search.status === "archived" ? r.not("deleted_at", "is", null) : r.is("deleted_at", null);
+        if (entryKinds.includes(search.kind as EntryKind)) r = r.eq("kind", search.kind);
+        if (search.q.trim()) r = r.ilike("notes", `%${search.q.replaceAll("%", "")}%`);
+        const from = Math.max(0, search.page - 1) * 25;
+        return r
+          .order("created_at", { ascending: search.sort === "oldest" })
+          .order("id")
+          .range(from, from + 24);
+      };
+      // Try with item/customer/supplier names; if that is not allowed, still show the entries.
+      let result = await load(ENTRY_COLUMNS_WITH_NAMES);
+      if (result.error) result = await load("*");
       if (result.error) throw result.error;
-      return { rows: result.data, count: result.count ?? 0 };
+      return { rows: result.data as unknown as EntryRow[], count: result.count ?? 0 };
     },
   });
   async function invalidate() {
@@ -257,8 +284,8 @@ export function EntriesPage({
       <div className="mb-5 grid gap-3 sm:grid-cols-4">
         <Input
           aria-label="Search entry notes"
-          value={search.q}
-          onChange={(e) => onSearchChange({ q: e.target.value, page: 1 })}
+          value={searchText}
+          onChange={(e) => setSearchText(e.target.value)}
           placeholder="Search entry notes"
         />
         <Select value={search.kind} onValueChange={(kind) => onSearchChange({ kind, page: 1 })}>
@@ -323,14 +350,25 @@ export function EntriesPage({
                     {row.kind} · {own ? "Your entry" : "Workspace entry"}{" "}
                     {row.deleted_at ? "· Archived" : ""}
                   </p>
-                  <p className="mt-2 font-semibold">{row.notes || "No notes"}</p>
+                  <p className="mt-2 font-semibold">
+                    {[row.items?.name, row.customers?.name ?? row.suppliers?.name]
+                      .filter(Boolean)
+                      .join(" · ") ||
+                      row.notes ||
+                      "No notes"}
+                  </p>
+                  {row.notes && (row.items?.name || row.customers?.name || row.suppliers?.name) && (
+                    <p className="mt-1 text-xs text-muted-foreground">{row.notes}</p>
+                  )}
                   <p className="mt-1 text-xs text-muted-foreground">
                     {new Date(row.created_at).toLocaleString("en-IN")} ·{" "}
                     {row.kind === "payments"
                       ? row.direction === "in"
                         ? "Received"
                         : "Paid"
-                      : `${formatIndianNumber(row.quantity)} units · ${formatRupees(row.rate)} per unit`}
+                      : `${formatIndianNumber(row.quantity)} ${
+                          row.items?.unit ? formatUnit(row.items.unit, row.quantity) : "units"
+                        } · ${formatRupees(row.rate)} per unit`}
                   </p>
                   {row.kind === "purchases" && (
                     <p className="mt-1 text-xs text-muted-foreground">

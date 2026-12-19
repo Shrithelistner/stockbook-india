@@ -1,10 +1,23 @@
 export const STOCKBOOK_UNITS = ["piece", "dozen", "kg", "packet", "bunch"] as const;
-export const STOCKBOOK_CATEGORIES = ["Maala", "Plates", "Toran", "Ghanti", "Moti", "Ghungroo", "Plastic Beads", "Glass Beads", "Other"] as const;
+export const STOCKBOOK_CATEGORIES = [
+  "Maala",
+  "Plates",
+  "Toran",
+  "Ghanti",
+  "Moti",
+  "Ghungroo",
+  "Plastic Beads",
+  "Glass Beads",
+  "Other",
+] as const;
 
 export type StockbookUnit = (typeof STOCKBOOK_UNITS)[number];
 export type StockbookEntity = "items" | "customers" | "suppliers" | "salesmen";
 
-export const ENTITY_LABELS: Record<StockbookEntity, { singular: string; plural: string; eyebrow: string }> = {
+export const ENTITY_LABELS: Record<
+  StockbookEntity,
+  { singular: string; plural: string; eyebrow: string }
+> = {
   items: { singular: "Item", plural: "Items", eyebrow: "CATALOGUE" },
   customers: { singular: "Customer", plural: "Customers", eyebrow: "RELATIONSHIPS" },
   suppliers: { singular: "Supplier", plural: "Suppliers", eyebrow: "RELATIONSHIPS" },

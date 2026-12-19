@@ -28,15 +28,13 @@ export const createStaffLogin = createServerFn({ method: "POST" })
     });
     if (result.error || !result.data.user)
       throw new Error(result.error?.message ?? "Could not create staff login.");
-    const assigned = await supabaseAdmin
-      .from("user_roles")
-      .insert({
-        user_id: result.data.user.id,
-        owner_id: context.userId,
-        role: "staff",
-        email: data.email,
-        display_name: data.name,
-      });
+    const assigned = await supabaseAdmin.from("user_roles").insert({
+      user_id: result.data.user.id,
+      owner_id: context.userId,
+      role: "staff",
+      email: data.email,
+      display_name: data.name,
+    });
     if (assigned.error) {
       await supabaseAdmin.auth.admin.deleteUser(result.data.user.id);
       throw new Error("Could not assign staff access. The login was not retained.");
