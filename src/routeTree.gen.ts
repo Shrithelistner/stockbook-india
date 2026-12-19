@@ -21,6 +21,7 @@ import { Route as AuthenticatedLocationsRouteImport } from './routes/_authentica
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated.profile'
 import { Route as AuthenticatedSalesmenRouteImport } from './routes/_authenticated.salesmen'
 import { Route as AuthenticatedSuppliersRouteImport } from './routes/_authenticated.suppliers'
+import { Route as AuthenticatedRecordEntityRecordIdRouteImport } from './routes/_authenticated.record.$entity.$recordId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -81,6 +82,12 @@ const AuthenticatedSuppliersRoute = AuthenticatedSuppliersRouteImport.update({
   path: '/suppliers',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedRecordEntityRecordIdRoute =
+  AuthenticatedRecordEntityRecordIdRouteImport.update({
+    id: '/record/$entity/$recordId',
+    path: '/record/$entity/$recordId',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -94,6 +101,7 @@ export interface FileRoutesByFullPath {
   '/profile': typeof AuthenticatedProfileRoute
   '/salesmen': typeof AuthenticatedSalesmenRoute
   '/suppliers': typeof AuthenticatedSuppliersRoute
+  '/record/$entity/$recordId': typeof AuthenticatedRecordEntityRecordIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -107,6 +115,7 @@ export interface FileRoutesByTo {
   '/profile': typeof AuthenticatedProfileRoute
   '/salesmen': typeof AuthenticatedSalesmenRoute
   '/suppliers': typeof AuthenticatedSuppliersRoute
+  '/record/$entity/$recordId': typeof AuthenticatedRecordEntityRecordIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -122,6 +131,7 @@ export interface FileRoutesById {
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
   '/_authenticated/salesmen': typeof AuthenticatedSalesmenRoute
   '/_authenticated/suppliers': typeof AuthenticatedSuppliersRoute
+  '/_authenticated/record/$entity/$recordId': typeof AuthenticatedRecordEntityRecordIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -137,6 +147,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/salesmen'
     | '/suppliers'
+    | '/record/$entity/$recordId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -150,6 +161,7 @@ export interface FileRouteTypes {
     | '/profile'
     | '/salesmen'
     | '/suppliers'
+    | '/record/$entity/$recordId'
   id:
     | '__root__'
     | '/'
@@ -164,6 +176,7 @@ export interface FileRouteTypes {
     | '/_authenticated/profile'
     | '/_authenticated/salesmen'
     | '/_authenticated/suppliers'
+    | '/_authenticated/record/$entity/$recordId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -259,6 +272,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSuppliersRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/record/$entity/$recordId': {
+      id: '/_authenticated/record/$entity/$recordId'
+      path: '/record/$entity/$recordId'
+      fullPath: '/record/$entity/$recordId'
+      preLoaderRoute: typeof AuthenticatedRecordEntityRecordIdRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
   }
 }
 
@@ -271,6 +291,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
   AuthenticatedSalesmenRoute: typeof AuthenticatedSalesmenRoute
   AuthenticatedSuppliersRoute: typeof AuthenticatedSuppliersRoute
+  AuthenticatedRecordEntityRecordIdRoute: typeof AuthenticatedRecordEntityRecordIdRoute
 }
 
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
@@ -282,6 +303,8 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
   AuthenticatedSalesmenRoute: AuthenticatedSalesmenRoute,
   AuthenticatedSuppliersRoute: AuthenticatedSuppliersRoute,
+  AuthenticatedRecordEntityRecordIdRoute:
+    AuthenticatedRecordEntityRecordIdRoute,
 }
 
 const AuthenticatedRouteWithChildren = AuthenticatedRoute._addFileChildren(

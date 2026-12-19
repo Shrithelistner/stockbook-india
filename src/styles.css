@@ -180,7 +180,7 @@
   .landing-glow-sun { background: radial-gradient(circle, color-mix(in oklch, var(--gold-soft) 48%, transparent), transparent 67%); }
   .landing-glow-leaf { background: radial-gradient(circle, color-mix(in oklch, var(--primary) 16%, transparent), transparent 68%); }
   .landing-hero-halo { background: linear-gradient(145deg, color-mix(in oklch, var(--gold-soft) 46%, transparent), color-mix(in oklch, var(--primary) 12%, transparent), transparent 72%); }
-  .stockbook-dashboard-wash { background-image: linear-gradient(112deg, oklch(0.962 0.026 97), oklch(0.972 0.014 95) 63%, oklch(0.944 0.036 155)); }
+  .stockbook-dashboard-wash { background-image: linear-gradient(112deg, color-mix(in oklch, var(--gold-soft) 26%, var(--background)), var(--background) 63%, color-mix(in oklch, var(--primary) 8%, var(--background))); }
   .mobile-tab-shadow { box-shadow: 0 -8px 24px -22px color-mix(in oklch, var(--primary) 28%, transparent); }
   .landing-preview-shadow { box-shadow: 0 36px 110px -55px color-mix(in oklch, var(--primary) 27%, transparent); }
   .stockbook-stock-fill { background-color: var(--gold-deep); }

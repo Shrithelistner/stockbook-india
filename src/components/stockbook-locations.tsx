@@ -155,7 +155,6 @@ export function LocationsWorkspace({ search, onSearchChange }: LocationProps) {
     event.preventDefault();
     const cleanName = name.trim();
     if (!cleanName) return;
-    const table = kind === "cities" ? "cities" : "states";
     if (editRow) {
       let saveError: Error | null = null;
       if (kind === "cities") {

@@ -13,5 +13,5 @@ export const Route = createFileRoute("/_authenticated/salesmen")({
 function SalesmenRoute() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
-  return <EntityWorkspace entity="salesmen" search={search} onSearchChange={(next) => void navigate({ search: (previous) => ({ ...previous, ...next }) })} />;
+  return <EntityWorkspace entity="salesmen" search={search} onSearchChange={(next) => void navigate({ search: (previous) => ({ ...previous, ...next }) })} onOpenDetail={(recordId) => void navigate({ to: "/record/$entity/$recordId", params: { entity: "salesmen", recordId } })} />;
 }
