@@ -10,7 +10,7 @@ REVOKE EXECUTE ON FUNCTION public.stockbook_permission(text) FROM public,anon; G
 CREATE POLICY entries_read ON public.trading_entries FOR SELECT TO authenticated USING(owner_id=(select public.stockbook_owner_id()));
 CREATE POLICY entries_insert ON public.trading_entries FOR INSERT TO authenticated WITH CHECK(owner_id=(select public.stockbook_owner_id()) AND created_by=(select auth.uid()) AND ((select public.stockbook_is_owner()) OR public.stockbook_permission(kind)));
 CREATE POLICY entries_update ON public.trading_entries FOR UPDATE TO authenticated USING(owner_id=(select public.stockbook_owner_id()) AND ((select public.stockbook_is_owner()) OR (created_by=(select auth.uid()) AND created_at>now()-interval '24 hours' AND created_at<=now() AND (select public.stockbook_permission('edit_own') OR public.stockbook_permission('delete_own'))))) WITH CHECK(owner_id=(select public.stockbook_owner_id()) AND ((select public.stockbook_is_owner()) OR (created_by=(select auth.uid()) AND created_at>now()-interval '24 hours' AND created_at<=now())));
-CREATE FUNCTION public.stockbook_validate_entry() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ DECLARE v_owner uuid:=public.stockbook_owner_id(); v_owner_role boolean:=public.stockbook_is_owner(); BEGIN
+CREATE FUNCTION public.stockbook_validate_entry() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$ DECLARE v_owner uuid:=public.stockbook_owner_id(); v_owner_role boolean:=public.stockbook_is_owner(); v_archive_only boolean:=false; BEGIN
  IF v_owner IS NULL OR NEW.owner_id<>v_owner THEN RAISE EXCEPTION 'Active workspace access required'; END IF;
  IF TG_OP='UPDATE' THEN
   IF NEW.id<>OLD.id OR NEW.owner_id<>OLD.owner_id OR NEW.created_by<>OLD.created_by OR NEW.created_at<>OLD.created_at OR NEW.kind<>OLD.kind THEN RAISE EXCEPTION 'Entry identity and type cannot change'; END IF;
@@ -24,10 +24,11 @@ CREATE FUNCTION public.stockbook_validate_entry() RETURNS trigger LANGUAGE plpgs
  ELSE
   IF NEW.created_by<>(select auth.uid()) OR NEW.created_at<>now() OR NEW.deleted_at IS NOT NULL OR NEW.deleted_by IS NOT NULL THEN RAISE EXCEPTION 'Creator and time must use database defaults'; END IF;
  END IF;
+ IF TG_OP='UPDATE' THEN v_archive_only:=NEW.deleted_at IS DISTINCT FROM OLD.deleted_at AND (to_jsonb(NEW)-ARRAY['deleted_at','deleted_by','updated_at','total_amount']) IS NOT DISTINCT FROM (to_jsonb(OLD)-ARRAY['deleted_at','deleted_by','updated_at','total_amount']); END IF;
  IF NOT v_owner_role AND NOT public.stockbook_permission(NEW.kind) THEN RAISE EXCEPTION 'Entry type not permitted'; END IF;
- IF NEW.item_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.items WHERE id=NEW.item_id AND created_by=v_owner AND deleted_at IS NULL) THEN RAISE EXCEPTION 'Choose an available workspace item'; END IF;
- IF NEW.customer_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.customers WHERE id=NEW.customer_id AND created_by=v_owner AND deleted_at IS NULL) THEN RAISE EXCEPTION 'Choose an available workspace customer'; END IF;
- IF NEW.supplier_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.suppliers WHERE id=NEW.supplier_id AND created_by=v_owner AND deleted_at IS NULL) THEN RAISE EXCEPTION 'Choose an available workspace supplier'; END IF;
+ IF NEW.item_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.items WHERE id=NEW.item_id AND created_by=v_owner AND (deleted_at IS NULL OR v_archive_only)) THEN RAISE EXCEPTION 'Choose an available workspace item'; END IF;
+ IF NEW.customer_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.customers WHERE id=NEW.customer_id AND created_by=v_owner AND (deleted_at IS NULL OR v_archive_only)) THEN RAISE EXCEPTION 'Choose an available workspace customer'; END IF;
+ IF NEW.supplier_id IS NOT NULL AND NOT EXISTS(SELECT 1 FROM public.suppliers WHERE id=NEW.supplier_id AND created_by=v_owner AND (deleted_at IS NULL OR v_archive_only)) THEN RAISE EXCEPTION 'Choose an available workspace supplier'; END IF;
  IF NEW.kind<>'payments' AND (NEW.item_id IS NULL OR NEW.quantity<=0) THEN RAISE EXCEPTION 'An item and positive quantity are required'; END IF;
  IF NEW.kind='sales' AND (NEW.customer_id IS NULL OR NEW.supplier_id IS NOT NULL) THEN RAISE EXCEPTION 'A sale needs one customer'; END IF;
  IF NEW.kind='purchases' AND (NEW.supplier_id IS NULL OR NEW.customer_id IS NOT NULL) THEN RAISE EXCEPTION 'A purchase needs one supplier'; END IF;
