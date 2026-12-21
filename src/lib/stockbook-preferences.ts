@@ -31,9 +31,9 @@ export async function updatePreferences(
 ): Promise<Preferences> {
   const current = await loadPreferences(userId);
   const next = change(current);
-  const row: { user_id: string; preferences: Json; display_name?: string } = {
+  const row: { user_id: string; preferences: NonNullable<Json>; display_name?: string } = {
     user_id: userId,
-    preferences: next as Json,
+    preferences: next as NonNullable<Json>,
   };
   if (displayName !== undefined) row.display_name = displayName;
   const { error } = await supabase.from("profiles").upsert(row, { onConflict: "user_id" });
