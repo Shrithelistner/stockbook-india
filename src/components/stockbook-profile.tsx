@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import { updatePreferences } from "@/lib/stockbook-preferences";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -81,12 +82,15 @@ export function ProfileWorkspace() {
     if (!user?.id) return;
     setBusy(true);
     const cleanName = name.trim();
-    const { error } = await supabase
-      .from("profiles")
-      .upsert(
-        { user_id: user.id, display_name: cleanName, preferences: { show_helpful_tips: showTips } },
-        { onConflict: "user_id" },
-      );
+    // Merge, so the Analytics PIN and Sales Assist settings in preferences are kept.
+    const error = await updatePreferences(
+      user.id,
+      (current) => ({ ...current, show_helpful_tips: showTips }),
+      cleanName,
+    ).then(
+      () => null,
+      (e: unknown) => e,
+    );
     if (error) {
       setBusy(false);
       toast.error("We couldn't save that profile change. Please try again.");
