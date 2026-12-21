@@ -1,0 +1,108 @@
+import { supabase } from "@/integrations/supabase/client";
+import { fetchAllRows } from "@/lib/stockbook-fetch-all";
+import type { AnalyticsEntry } from "@/lib/stockbook-analytics";
+
+/**
+ * Everything the owner-only Analytics and Sales Assist screens need, in one load.
+ * Every table here is owner-readable only (RLS), so staff get errors or empty results.
+ */
+export type OwnerData = Awaited<ReturnType<typeof loadOwnerData>>;
+
+export async function loadOwnerData() {
+  const [entries, snapshots, customers, items, cities, states, purchases, purchaseLines] =
+    await Promise.all([
+      fetchAllRows<AnalyticsEntry & { rate: number; notes: string }>((from, to) =>
+        supabase
+          .from("trading_entries")
+          .select(
+            "id,kind,item_id,customer_id,supplier_id,quantity,rate,total_amount,payment_amount,direction,created_at,notes",
+          )
+          .is("deleted_at", null)
+          .order("id")
+          .range(from, to),
+      ),
+      fetchAllRows<{ entry_id: string; unit_cost: number }>((from, to) =>
+        supabase
+          .from("sale_cost_snapshots")
+          .select("entry_id,unit_cost")
+          .order("entry_id")
+          .range(from, to),
+      ),
+      fetchAllRows<{
+        id: string;
+        name: string;
+        phone: string;
+        city_id: string;
+        state_id: string;
+        credit_days: number;
+      }>((from, to) =>
+        supabase
+          .from("customers")
+          .select("id,name,phone,city_id,state_id,credit_days")
+          .is("deleted_at", null)
+          .order("id")
+          .range(from, to),
+      ),
+      fetchAllRows<{ id: string; name: string; category: string; unit: string }>((from, to) =>
+        supabase
+          .from("items")
+          .select("id,name,category,unit")
+          .is("deleted_at", null)
+          .order("id")
+          .range(from, to),
+      ),
+      fetchAllRows<{ id: string; name: string }>((from, to) =>
+        supabase.from("cities").select("id,name").order("id").range(from, to),
+      ),
+      fetchAllRows<{ id: string; name: string }>((from, to) =>
+        supabase.from("states").select("id,name").order("id").range(from, to),
+      ),
+      fetchAllRows((from, to) =>
+        supabase
+          .from("purchase_summary")
+          .select("id,purchase_date,invoice_amount,extra_total")
+          .is("deleted_at", null)
+          .order("id")
+          .range(from, to),
+      ),
+      fetchAllRows<{
+        purchase_id: string;
+        item_id: string;
+        base_amount: number;
+        allocated_extra: number;
+      }>((from, to) =>
+        supabase
+          .from("purchase_lines")
+          .select("purchase_id,item_id,base_amount,allocated_extra")
+          .is("deleted_at", null)
+          .order("id")
+          .range(from, to),
+      ),
+    ]);
+  return {
+    entries,
+    saleUnitCost: new Map(snapshots.map((s) => [s.entry_id, Number(s.unit_cost)])),
+    customers: new Map(customers.map((c) => [c.id, c])),
+    items: new Map(items.map((i) => [i.id, i])),
+    cities: new Map(cities.map((c) => [c.id, c.name])),
+    states: new Map(states.map((s) => [s.id, s.name])),
+    purchases,
+    purchaseLines,
+  };
+}
+
+export function downloadCsv(filename: string, csv: string) {
+  // BOM so Excel opens rupee symbols and Hindi names correctly.
+  const blob = new Blob(["\uFEFF" + csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+/** Shared by Analytics and Sales Assist so the data loads once. */
+export function ownerDataQuery() {
+  return { queryKey: ["stockbook", "owner-data"], queryFn: loadOwnerData, staleTime: 60_000 };
+}

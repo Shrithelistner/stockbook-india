@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   Boxes,
   Building2,
+  ChartNoAxesCombined,
   ChevronRight,
   CircleHelp,
   Home,
@@ -13,6 +14,7 @@ import {
   Package2,
   Settings2,
   Store,
+  Target,
   UsersRound,
   LogOut,
   PanelLeft,
@@ -38,6 +40,8 @@ const navigation = [
   { title: "Customers", to: "/customers", icon: UsersRound, section: "RELATIONSHIPS" },
   { title: "Suppliers", to: "/suppliers", icon: Store, section: "RELATIONSHIPS" },
   { title: "Sales team", to: "/salesmen", icon: Building2, section: "PEOPLE" },
+  { title: "Analytics", to: "/analytics", icon: ChartNoAxesCombined, section: "OWNER" },
+  { title: "Sales Assist", to: "/sales-assist", icon: Target, section: "OWNER" },
 ] as const;
 
 const footerLinks = [
@@ -160,43 +164,45 @@ export function StockbookShell({ children }: { children: ReactNode }) {
         )}
 
         <nav className="flex-1 space-y-5 overflow-y-auto px-3 pb-5" aria-label="Main navigation">
-          {(["WORKSPACE", "CATALOGUE", "RELATIONSHIPS", "PEOPLE"] as const).map((section) => {
-            const links = navigation.filter((item) => item.section === section);
-            if (links.length === 0) return null;
-            return (
-              <div key={section}>
-                {!collapsed && (
-                  <p className="mb-1.5 px-3 text-[10px] font-bold tracking-[0.18em] text-sidebar-foreground/40">
-                    {section}
-                  </p>
-                )}
-                <div className="space-y-1">
-                  {links.map(({ title, to, icon: Icon }) => {
-                    const active = pathname.startsWith(to);
-                    return (
-                      <Link
-                        key={to}
-                        to={to}
-                        aria-current={active ? "page" : undefined}
-                        aria-label={collapsed ? title : undefined}
-                        title={collapsed ? title : undefined}
-                        className={`group flex h-10 items-center rounded-lg text-[13px] font-medium transition-colors ${collapsed ? "justify-center px-1" : "gap-3 px-3"} ${active ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm" : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-foreground"}`}
-                      >
-                        <Icon
-                          className={`size-[17px] shrink-0 ${active ? "" : "opacity-75 group-hover:opacity-100"}`}
-                          strokeWidth={1.8}
-                        />
-                        {!collapsed && <span className="flex-1">{title}</span>}
-                        {active && !collapsed && (
-                          <span className="size-1.5 rounded-full bg-current opacity-65" />
-                        )}
-                      </Link>
-                    );
-                  })}
+          {(["WORKSPACE", "CATALOGUE", "RELATIONSHIPS", "PEOPLE", "OWNER"] as const).map(
+            (section) => {
+              const links = navigation.filter((item) => item.section === section);
+              if (links.length === 0) return null;
+              return (
+                <div key={section}>
+                  {!collapsed && (
+                    <p className="mb-1.5 px-3 text-[10px] font-bold tracking-[0.18em] text-sidebar-foreground/40">
+                      {section}
+                    </p>
+                  )}
+                  <div className="space-y-1">
+                    {links.map(({ title, to, icon: Icon }) => {
+                      const active = pathname.startsWith(to);
+                      return (
+                        <Link
+                          key={to}
+                          to={to}
+                          aria-current={active ? "page" : undefined}
+                          aria-label={collapsed ? title : undefined}
+                          title={collapsed ? title : undefined}
+                          className={`group flex h-10 items-center rounded-lg text-[13px] font-medium transition-colors ${collapsed ? "justify-center px-1" : "gap-3 px-3"} ${active ? "bg-sidebar-primary text-sidebar-primary-foreground shadow-sm" : "text-sidebar-foreground/75 hover:bg-sidebar-accent hover:text-sidebar-foreground"}`}
+                        >
+                          <Icon
+                            className={`size-[17px] shrink-0 ${active ? "" : "opacity-75 group-hover:opacity-100"}`}
+                            strokeWidth={1.8}
+                          />
+                          {!collapsed && <span className="flex-1">{title}</span>}
+                          {active && !collapsed && (
+                            <span className="size-1.5 rounded-full bg-current opacity-65" />
+                          )}
+                        </Link>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            },
+          )}
 
           <div>
             {!collapsed && (
@@ -270,6 +276,13 @@ export function StockbookShell({ children }: { children: ReactNode }) {
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuItem onSelect={() => void navigate({ to: "/analytics" })}>
+                  <ChartNoAxesCombined className="mr-2 size-4" /> Analytics
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void navigate({ to: "/sales-assist" })}>
+                  <Target className="mr-2 size-4" /> Sales Assist
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={() => void navigate({ to: "/locations" })}>
                   <MapPinned className="mr-2 size-4" /> Managed locations
                 </DropdownMenuItem>
@@ -331,23 +344,27 @@ export function StockbookShell({ children }: { children: ReactNode }) {
         className="mobile-tab-shadow fixed inset-x-0 bottom-0 z-40 grid grid-cols-7 border-t border-border/80 bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg lg:hidden"
         aria-label="Mobile navigation"
       >
-        {navigation.map(({ title, to, icon: Icon }) => {
-          const active = pathname.startsWith(to);
-          return (
-            <Link
-              key={to}
-              to={to}
-              className={`flex min-h-[60px] flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${active ? "text-primary" : "text-muted-foreground"}`}
-            >
-              <span
-                className={`flex size-8 items-center justify-center rounded-xl ${active ? "bg-primary/10" : ""}`}
+        {navigation
+          .filter((item) => item.section !== "OWNER")
+          .map(({ title, to, icon: Icon }) => {
+            const active = pathname.startsWith(to);
+            return (
+              <Link
+                key={to}
+                to={to}
+                className={`flex min-h-[60px] flex-col items-center justify-center gap-1 text-[10px] font-semibold transition-colors ${active ? "text-primary" : "text-muted-foreground"}`}
               >
-                <Icon className="size-[18px]" strokeWidth={active ? 2.2 : 1.8} />
-              </span>
-              <span>{title === "Overview" ? "Home" : title === "Sales team" ? "Team" : title}</span>
-            </Link>
-          );
-        })}
+                <span
+                  className={`flex size-8 items-center justify-center rounded-xl ${active ? "bg-primary/10" : ""}`}
+                >
+                  <Icon className="size-[18px]" strokeWidth={active ? 2.2 : 1.8} />
+                </span>
+                <span>
+                  {title === "Overview" ? "Home" : title === "Sales team" ? "Team" : title}
+                </span>
+              </Link>
+            );
+          })}
       </nav>
     </div>
   );

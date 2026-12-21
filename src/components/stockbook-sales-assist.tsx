@@ -1,0 +1,606 @@
+import { useMemo, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { MessageCircle, PhoneCall, Printer, Star } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { SearchInput } from "@/components/search-input";
+import { ownerDataQuery } from "@/lib/stockbook-owner-data";
+import { supabase } from "@/integrations/supabase/client";
+import { useStockbookAuth } from "@/hooks/use-stockbook-auth";
+import { formatIndianNumber, formatRupees } from "@/lib/stockbook";
+import { istDate, periodOf } from "@/lib/stockbook-analytics";
+import { loadPreferences, updatePreferences } from "@/lib/stockbook-preferences";
+import {
+  asSalesAssistSettings,
+  customerActivity,
+  itemBuyers,
+  MAX_NOTES_PER_CUSTOMER,
+  paymentDue,
+  reorderStatus,
+  type SalesAssistSettings,
+} from "@/lib/stockbook-sales-assist";
+import {
+  balanceMessage,
+  customerStatement,
+  whatsappLink,
+  whatsappNumber,
+} from "@/lib/stockbook-statement";
+
+const today = () => istDate(new Date().toISOString());
+/** Money owed, or "Advance" when the customer has paid more than billed. */
+const balanceText = (n: number) => (n < 0 ? `Advance ${formatRupees(-n)}` : formatRupees(n));
+const niceDate = (d: string | null) => (d ? periodOf(d, "day").label : "Never");
+
+export function SalesAssistPage() {
+  const { user } = useStockbookAuth();
+  const qc = useQueryClient();
+  const owner = useQuery(ownerDataQuery());
+  const prefs = useQuery({
+    queryKey: ["stockbook", "preferences", user?.id],
+    enabled: Boolean(user),
+    queryFn: () => loadPreferences(user?.id ?? ""),
+  });
+  const company = useQuery({
+    queryKey: ["stockbook", "company-name"],
+    queryFn: async () => {
+      const r = await supabase.from("company_settings").select("company_name").maybeSingle();
+      if (r.error) throw r.error;
+      return r.data?.company_name ?? "";
+    },
+  });
+  const settings = asSalesAssistSettings(prefs.data?.["sales_assist"]);
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<string | null>(null);
+  const [itemId, setItemId] = useState("");
+
+  const saveSettings = useMutation({
+    mutationFn: async (change: (s: SalesAssistSettings) => SalesAssistSettings) => {
+      if (!user) return;
+      await updatePreferences(user.id, (current) => ({
+        ...current,
+        sales_assist: change(asSalesAssistSettings(current["sales_assist"])),
+      }));
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["stockbook", "preferences", user?.id] }),
+    onError: () => toast.error("That setting could not be saved. Please try again."),
+  });
+
+  const data = owner.data;
+  const now = today();
+  const rows = useMemo(() => {
+    if (!data) return [];
+    const activity = customerActivity(data.entries);
+    return [...data.customers.values()]
+      .map((c) => {
+        const a = activity.get(c.id);
+        const status = reorderStatus(a, settings.customers[c.id], settings.default_days, now);
+        return {
+          customer: c,
+          city: data.cities.get(c.city_id) ?? "",
+          activity: a,
+          status,
+          payment: a ? paymentDue(a, c.credit_days, now) : null,
+        };
+      })
+      .sort((x, y) => x.customer.name.localeCompare(y.customer.name));
+  }, [data, settings, now]);
+
+  if (owner.isLoading || prefs.isLoading)
+    return <p className="text-sm text-muted-foreground">Loading customers…</p>;
+  if (owner.isError || !data)
+    return <p role="alert">Sales Assist could not load. Please refresh.</p>;
+
+  const q = search.trim().toLowerCase();
+  const matches = rows.filter(
+    (r) => !q || r.customer.name.toLowerCase().includes(q) || r.city.toLowerCase().includes(q),
+  );
+  const toCall = rows
+    .filter((r) => r.status.overdue)
+    .sort(
+      (a, b) => (b.status.since ?? 0) - b.status.limit - ((a.status.since ?? 0) - a.status.limit),
+    );
+  const dues = rows
+    .filter((r) => r.payment)
+    .sort((a, b) => (b.activity?.outstanding ?? 0) - (a.activity?.outstanding ?? 0));
+  const items = [...data.items.values()].sort((a, b) => a.name.localeCompare(b.name));
+  const buyers = itemId ? itemBuyers(data.entries, itemId) : [];
+  const chosen = selected ? rows.find((r) => r.customer.id === selected) : undefined;
+
+  const Card = ({ r }: { r: (typeof rows)[number] }) => (
+    <button
+      type="button"
+      onClick={() => setSelected(r.customer.id)}
+      className={`w-full rounded-xl border-2 bg-card p-4 text-left transition-colors hover:bg-accent ${r.status.overdue ? "border-red-500" : "border-border"}`}
+    >
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="font-semibold">{r.customer.name}</p>
+          <p className="text-xs text-muted-foreground">{r.city || "No city"}</p>
+        </div>
+        {r.status.overdue && (
+          <span className="rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800 dark:bg-red-950 dark:text-red-200">
+            {r.status.since} days, no order
+          </span>
+        )}
+        {r.status.paused && <span className="text-[11px] text-muted-foreground">Paused</span>}
+      </div>
+      <dl className="mt-3 grid grid-cols-3 gap-2 text-xs">
+        <div>
+          <dt className="text-muted-foreground">Last order</dt>
+          <dd className="font-medium">{niceDate(r.activity?.lastOrder ?? null)}</dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Usually orders every</dt>
+          <dd className="font-medium">
+            {r.activity?.averageGap != null ? `${Math.round(r.activity.averageGap)} days` : "—"}
+          </dd>
+        </div>
+        <div>
+          <dt className="text-muted-foreground">Balance</dt>
+          <dd className="font-medium">{balanceText(r.activity?.outstanding ?? 0)}</dd>
+        </div>
+      </dl>
+    </button>
+  );
+
+  return (
+    <div className="space-y-5">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-wide text-primary">Owner only</p>
+          <h1 className="font-display text-3xl font-bold">Sales Assist</h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {toCall.length} customer(s) to call · {dues.length} payment reminder(s)
+          </p>
+        </div>
+        <DefaultDays
+          value={settings.default_days}
+          onSave={(days) => saveSettings.mutate((s) => ({ ...s, default_days: days }))}
+        />
+      </header>
+
+      <Tabs defaultValue="call">
+        <TabsList className="flex-wrap">
+          <TabsTrigger value="call">To call today ({toCall.length})</TabsTrigger>
+          <TabsTrigger value="payments">Payment reminders ({dues.length})</TabsTrigger>
+          <TabsTrigger value="all">All customers</TabsTrigger>
+          <TabsTrigger value="item">Who bought this item</TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="call" className="mt-4">
+          {toCall.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nobody is past their reorder limit. 🎉</p>
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {toCall.map((r) => (
+                <Card key={r.customer.id} r={r} />
+              ))}
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="payments" className="mt-4 space-y-2">
+          <p className="text-xs text-muted-foreground">
+            Customers who owe money and have paid nothing for longer than their credit days (30 days
+            if not set). This is an estimate until bills and due dates are added.
+          </p>
+          {dues.length === 0 && (
+            <p className="text-sm text-muted-foreground">No payment reminders.</p>
+          )}
+          {dues.map((r) => (
+            <button
+              key={r.customer.id}
+              type="button"
+              onClick={() => setSelected(r.customer.id)}
+              className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-3 text-left hover:bg-accent"
+            >
+              <span className="font-semibold">{r.customer.name}</span>
+              <span className="text-sm">
+                {formatRupees(r.activity?.outstanding ?? 0)} ·{" "}
+                <span className="text-muted-foreground">
+                  no payment for {r.payment?.waited} days (allowed {r.payment?.allowed})
+                </span>
+              </span>
+            </button>
+          ))}
+        </TabsContent>
+
+        <TabsContent value="all" className="mt-4 space-y-3">
+          <SearchInput
+            aria-label="Search customers"
+            placeholder="Search by name or city…"
+            value={search}
+            onCommit={setSearch}
+            className="max-w-sm"
+          />
+          <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+            {matches.map((r) => (
+              <Card key={r.customer.id} r={r} />
+            ))}
+          </div>
+        </TabsContent>
+
+        <TabsContent value="item" className="mt-4 space-y-3">
+          <Select value={itemId} onValueChange={setItemId}>
+            <SelectTrigger aria-label="Choose item" className="max-w-sm">
+              <SelectValue placeholder="Choose an item" />
+            </SelectTrigger>
+            <SelectContent>
+              {items.map((i) => (
+                <SelectItem key={i.id} value={i.id}>
+                  {i.name} ({i.unit})
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {itemId && buyers.length === 0 && (
+            <p className="text-sm text-muted-foreground">Nobody has bought this item yet.</p>
+          )}
+          {buyers.length > 0 && (
+            <div className="overflow-auto rounded-xl border bg-card">
+              <table className="w-full text-sm">
+                <thead className="text-left text-xs text-muted-foreground">
+                  <tr>
+                    {["Customer", "Last bought", "Last rate", "Last qty", "Total qty", "Times"].map(
+                      (h, i) => (
+                        <th
+                          key={h}
+                          className={`border-b p-2 font-semibold ${i ? "text-right" : ""}`}
+                        >
+                          {h}
+                        </th>
+                      ),
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {buyers.map((b) => (
+                    <tr key={b.customer_id} className="border-b last:border-0">
+                      <td className="p-2">
+                        <button
+                          className="font-medium text-primary"
+                          onClick={() => setSelected(b.customer_id)}
+                        >
+                          {data.customers.get(b.customer_id)?.name ?? "Unknown"}
+                        </button>
+                      </td>
+                      <td className="p-2 text-right">{niceDate(b.lastDate)}</td>
+                      <td className="p-2 text-right tabular-nums">{formatRupees(b.lastRate)}</td>
+                      <td className="p-2 text-right tabular-nums">
+                        {formatIndianNumber(b.lastQuantity)}
+                      </td>
+                      <td className="p-2 text-right tabular-nums">
+                        {formatIndianNumber(b.totalQuantity)}
+                      </td>
+                      <td className="p-2 text-right tabular-nums">{b.times}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </TabsContent>
+      </Tabs>
+
+      <Sheet open={Boolean(chosen)} onOpenChange={(open) => !open && setSelected(null)}>
+        <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+          {chosen && (
+            <CustomerPanel
+              key={chosen.customer.id}
+              row={chosen}
+              settings={settings}
+              companyName={company.data ?? ""}
+              statement={customerStatement(data.entries, chosen.customer.id, (id) =>
+                id ? (data.items.get(id)?.name ?? "Item") : "Item",
+              )}
+              saving={saveSettings.isPending}
+              onSave={(change) => saveSettings.mutate(change)}
+            />
+          )}
+        </SheetContent>
+      </Sheet>
+    </div>
+  );
+}
+
+function DefaultDays({ value, onSave }: { value: number; onSave: (days: number) => void }) {
+  const [days, setDays] = useState(String(value));
+  return (
+    <form
+      className="flex items-end gap-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        const n = Math.round(Number(days));
+        if (n > 0) onSave(n);
+      }}
+    >
+      <div className="space-y-1">
+        <Label htmlFor="default-days" className="text-xs">
+          Remind me when a customer hasn't ordered for (days)
+        </Label>
+        <Input
+          id="default-days"
+          type="number"
+          min={1}
+          value={days}
+          onChange={(e) => setDays(e.target.value)}
+          className="w-28"
+        />
+      </div>
+      <Button type="submit" variant="outline" size="sm">
+        Save
+      </Button>
+    </form>
+  );
+}
+
+type Row = {
+  customer: { id: string; name: string; phone: string; credit_days: number };
+  city: string;
+  activity: ReturnType<typeof customerActivity> extends Map<string, infer A>
+    ? A | undefined
+    : never;
+  status: ReturnType<typeof reorderStatus>;
+};
+
+function CustomerPanel({
+  row,
+  settings,
+  companyName,
+  statement,
+  saving,
+  onSave,
+}: {
+  row: Row;
+  settings: SalesAssistSettings;
+  companyName: string;
+  statement: ReturnType<typeof customerStatement>;
+  saving: boolean;
+  onSave: (change: (s: SalesAssistSettings) => SalesAssistSettings) => void;
+}) {
+  const id = row.customer.id;
+  const alert = settings.customers[id] ?? {};
+  const notes = settings.feedback[id] ?? [];
+  const [days, setDays] = useState(alert.days ? String(alert.days) : "");
+  const [note, setNote] = useState("");
+  const [tag, setTag] = useState("");
+  const [rating, setRating] = useState(0);
+  const balance = statement.at(-1)?.balance ?? 0;
+  const message = balanceMessage(
+    row.customer.name,
+    companyName,
+    balance,
+    periodOf(today(), "day").label,
+  );
+  const canWhatsapp = Boolean(whatsappNumber(row.customer.phone));
+  const sales = statement.filter((l) => l.description.startsWith("Sale")).reverse();
+
+  const setAlert = (next: { days?: number | undefined; paused?: boolean }) =>
+    onSave((s) => ({ ...s, customers: { ...s.customers, [id]: { ...s.customers[id], ...next } } }));
+
+  return (
+    <div className="space-y-6 pb-8">
+      <SheetHeader>
+        <SheetTitle>{row.customer.name}</SheetTitle>
+        <p className="text-sm text-muted-foreground">
+          {row.city || "No city"} · Last order {niceDate(row.activity?.lastOrder ?? null)} ·{" "}
+          {row.activity?.orderDays ?? 0} order day(s)
+        </p>
+      </SheetHeader>
+
+      <section className="space-y-3 rounded-xl border p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-semibold">Balance {balanceText(balance)}</p>
+          <div className="flex gap-2">
+            {row.customer.phone && (
+              <Button asChild variant="outline" size="sm">
+                <a href={`tel:${row.customer.phone}`}>
+                  <PhoneCall className="size-3" /> Call
+                </a>
+              </Button>
+            )}
+            {canWhatsapp ? (
+              <Button asChild size="sm">
+                <a
+                  href={whatsappLink(row.customer.phone, message)}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <MessageCircle className="size-3" /> WhatsApp balance
+                </a>
+              </Button>
+            ) : (
+              <Button size="sm" disabled>
+                <MessageCircle className="size-3" /> WhatsApp balance
+              </Button>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => printStatement(row.customer.name, companyName, statement)}
+            >
+              <Printer className="size-3" /> Statement PDF
+            </Button>
+          </div>
+        </div>
+        {!canWhatsapp && (
+          <p className="text-xs text-muted-foreground">
+            Add a 10-digit mobile number to this customer to use WhatsApp.
+          </p>
+        )}
+        <p className="text-xs text-muted-foreground">
+          WhatsApp opens with the message ready; you check it and tap send. To attach the statement,
+          save it as PDF first and attach it in WhatsApp.
+        </p>
+      </section>
+
+      <section className="space-y-3 rounded-xl border p-4">
+        <h3 className="font-semibold">Reorder reminder</h3>
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="space-y-1">
+            <Label htmlFor="alert-days" className="text-xs">
+              Days without order (blank = {settings.default_days})
+            </Label>
+            <Input
+              id="alert-days"
+              type="number"
+              min={1}
+              value={days}
+              onChange={(e) => setDays(e.target.value)}
+              className="w-28"
+            />
+          </div>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={saving}
+            onClick={() =>
+              setAlert({ days: Number(days) > 0 ? Math.round(Number(days)) : undefined })
+            }
+          >
+            Save
+          </Button>
+          <label className="flex items-center gap-2 text-sm">
+            <Switch
+              checked={Boolean(alert.paused)}
+              onCheckedChange={(paused) => setAlert({ paused })}
+            />
+            Paused
+          </label>
+        </div>
+      </section>
+
+      <section className="space-y-3 rounded-xl border p-4">
+        <h3 className="font-semibold">Feedback</h3>
+        <Textarea
+          placeholder="What did the customer say?"
+          value={note}
+          onChange={(e) => setNote(e.target.value)}
+        />
+        <div className="flex flex-wrap items-center gap-3">
+          <Input
+            placeholder="Tag (optional), e.g. price, quality"
+            value={tag}
+            onChange={(e) => setTag(e.target.value)}
+            className="max-w-52"
+          />
+          <div className="flex" aria-label="Rating">
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button
+                key={n}
+                type="button"
+                aria-label={`${n} star`}
+                onClick={() => setRating(n === rating ? 0 : n)}
+              >
+                <Star
+                  className={`size-5 ${n <= rating ? "fill-amber-400 text-amber-500" : "text-muted-foreground"}`}
+                />
+              </button>
+            ))}
+          </div>
+          <Button
+            size="sm"
+            disabled={saving || !note.trim()}
+            onClick={() => {
+              const entry = {
+                date: today(),
+                note: note.trim(),
+                tag: tag.trim(),
+                rating: rating || null,
+              };
+              onSave((s) => ({
+                ...s,
+                feedback: {
+                  ...s.feedback,
+                  [id]: [entry, ...(s.feedback[id] ?? [])].slice(0, MAX_NOTES_PER_CUSTOMER),
+                },
+              }));
+              setNote("");
+              setTag("");
+              setRating(0);
+            }}
+          >
+            Add note
+          </Button>
+        </div>
+        {notes.length === 0 && <p className="text-xs text-muted-foreground">No notes yet.</p>}
+        <ul className="space-y-2">
+          {notes.map((n, i) => (
+            <li key={i} className="rounded-lg bg-muted/50 p-2 text-sm">
+              <p>{n.note}</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {niceDate(n.date)}
+                {n.tag && ` · ${n.tag}`}
+                {n.rating && ` · ${"★".repeat(n.rating)}`}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="space-y-2">
+        <h3 className="font-semibold">Order history ({sales.length})</h3>
+        {sales.length === 0 && <p className="text-xs text-muted-foreground">No sales yet.</p>}
+        <ul className="divide-y rounded-xl border">
+          {sales.slice(0, 100).map((l, i) => (
+            <li key={i} className="flex justify-between gap-3 p-2 text-sm">
+              <span>
+                <span className="text-muted-foreground">{niceDate(l.date)}</span> ·{" "}
+                {l.description.replace("Sale: ", "")}
+              </span>
+              <span className="tabular-nums">{formatRupees(l.debit)}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
+}
+
+/** Opens a plain printable statement; the browser's print dialog can save it as PDF. */
+function printStatement(
+  customer: string,
+  company: string,
+  lines: ReturnType<typeof customerStatement>,
+) {
+  const esc = (s: string) =>
+    s.replace(
+      /[&<>"]/g,
+      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c,
+    );
+  const money = (n: number) => (n ? formatRupees(n) : "");
+  const body = lines
+    .map(
+      (l) =>
+        `<tr><td>${esc(niceDate(l.date))}</td><td>${esc(l.description)}</td><td class=n>${money(l.debit)}</td><td class=n>${money(l.credit)}</td><td class=n>${formatRupees(l.balance)}</td></tr>`,
+    )
+    .join("");
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Statement - ${esc(customer)}</title>
+<style>body{font-family:system-ui,sans-serif;margin:32px;color:#111}h1{font-size:20px;margin:0}p{margin:4px 0 16px;color:#555}
+table{width:100%;border-collapse:collapse;font-size:12px}th,td{border-bottom:1px solid #ddd;padding:6px;text-align:left}.n{text-align:right;font-variant-numeric:tabular-nums}
+tfoot td{font-weight:700;border-top:2px solid #111}</style></head><body>
+<h1>${esc(company || "Statement of account")}</h1><p>Customer: <b>${esc(customer)}</b> · ${esc(niceDate(today()))}</p>
+<table><thead><tr><th>Date</th><th>Details</th><th class=n>Debit</th><th class=n>Credit</th><th class=n>Balance</th></tr></thead>
+<tbody>${body}</tbody><tfoot><tr><td colspan=4>Balance due</td><td class=n>${formatRupees(lines.at(-1)?.balance ?? 0)}</td></tr></tfoot></table>
+<script>window.onload=()=>window.print()</script></body></html>`;
+  const w = window.open("", "_blank");
+  if (!w) {
+    toast.error("Allow pop-ups to print the statement.");
+    return;
+  }
+  w.document.write(html);
+  w.document.close();
+}
