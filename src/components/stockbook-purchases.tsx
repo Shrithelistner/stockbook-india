@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
+import { fetchAllRows } from "@/lib/stockbook-fetch-all";
 import { SearchInput } from "@/components/search-input";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
@@ -55,7 +56,12 @@ import {
   type PurchaseType,
   type PurchaseLineInput,
 } from "@/lib/stockbook-purchases";
-import { purchaseQueryOptions, type PurchaseSearch } from "@/lib/stockbook-purchase-data";
+import {
+  purchaseQueryOptions,
+  summarisePurchases,
+  type PurchaseSearch,
+  type PurchaseTotalsRow,
+} from "@/lib/stockbook-purchase-data";
 import { canChangeEntry } from "@/lib/stockbook-entries";
 
 type Purchase = Tables<"purchase_summary">;
@@ -301,10 +307,17 @@ export function PurchasesPage({
   const [viewName, setViewName] = useState("");
   const stats = useQuery({
     queryKey: ["stockbook", "purchase-stats"],
+    // Totals are added up here from purchase_summary, so they work without a database function.
     queryFn: async () => {
-      const r = await supabase.rpc("stockbook_purchase_stats");
-      if (r.error) throw r.error;
-      return r.data[0];
+      const rows = await fetchAllRows<PurchaseTotalsRow>((from, to) =>
+        supabase
+          .from("purchase_summary")
+          .select("invoice_amount,extra_total,amount_paid,pending_amount,due_date")
+          .is("deleted_at", null)
+          .order("id")
+          .range(from, to),
+      );
+      return summarisePurchases(rows, new Date().toISOString().slice(0, 10));
     },
   });
   const suppliers = useQuery({
@@ -496,7 +509,12 @@ export function PurchasesPage({
       toast.success("View saved.");
       await invalidate();
     },
-    onError: (e) => toast.error(errorMessage(e)),
+    onError: (e) =>
+      toast.error(
+        errorMessage(e).includes("saved_views_entity_type_check")
+          ? "Saving views on Purchases needs a small database update in Lovable. Your filters still work."
+          : errorMessage(e),
+      ),
   });
   function fresh() {
     setEditing(null);

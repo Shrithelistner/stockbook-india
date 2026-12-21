@@ -40,3 +40,30 @@ export function purchaseQueryOptions(search: PurchaseSearch) {
     },
   });
 }
+
+export type PurchaseTotalsRow = {
+  invoice_amount: number | null;
+  extra_total: number | null;
+  amount_paid: number | null;
+  pending_amount: number | null;
+  due_date: string | null;
+};
+
+/** Same totals the (never applied) stockbook_purchase_stats function was meant to return. */
+export function summarisePurchases(rows: ReadonlyArray<PurchaseTotalsRow>, today: string) {
+  let invoice_total = 0,
+    landed_total = 0,
+    paid_total = 0,
+    pending_total = 0,
+    overdue_count = 0;
+  for (const r of rows) {
+    const invoice = Number(r.invoice_amount ?? 0);
+    const pending = Number(r.pending_amount ?? 0);
+    invoice_total += invoice;
+    landed_total += invoice + Number(r.extra_total ?? 0);
+    paid_total += Number(r.amount_paid ?? 0);
+    pending_total += pending;
+    if (r.due_date && r.due_date < today && pending > 0) overdue_count += 1;
+  }
+  return { invoice_total, landed_total, paid_total, pending_total, overdue_count };
+}
