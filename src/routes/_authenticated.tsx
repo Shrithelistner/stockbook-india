@@ -10,7 +10,7 @@ export const Route = createFileRoute("/_authenticated")({
     if (error || !user) throw redirect({ to: "/auth" });
     const membership = await loadAccess();
     if (!membership?.enabled) throw redirect({ to: "/auth" });
-    if (membership.role === "staff" && !["/staff", "/entries"].includes(location.pathname)) throw redirect({ to: "/staff" });
+    if (membership.role === "staff" && !["/staff", "/entries", "/purchases"].includes(location.pathname)) throw redirect({ to: "/staff" });
     if (membership.role === "owner" && location.pathname === "/staff") throw redirect({ to: "/dashboard" });
     return { signedInUserId: user.id };
   },

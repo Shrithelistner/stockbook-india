@@ -27,6 +27,7 @@ import { useNavigate } from "@tanstack/react-router";
 const navigation = [
   { title: "Overview", to: "/dashboard", icon: Home, section: "WORKSPACE" },
   { title: "Entries", to: "/entries", icon: Activity, section: "WORKSPACE" },
+  { title: "Purchases", to: "/purchases", icon: Store, section: "WORKSPACE" },
   { title: "Items", to: "/items", icon: Package2, section: "CATALOGUE" },
   { title: "Customers", to: "/customers", icon: UsersRound, section: "RELATIONSHIPS" },
   { title: "Suppliers", to: "/suppliers", icon: Store, section: "RELATIONSHIPS" },
@@ -66,7 +67,7 @@ export function StockbookShell({ children }: { children: ReactNode }) {
   }
 
   if (!access.data || access.isLoading) return <div className="min-h-screen bg-background p-8"><p>{access.isLoading ? "Checking workspace access…" : "Your workspace access is disabled or not assigned. Contact the owner."}</p><button className="mt-4 text-primary" onClick={() => void signOut()}>Sign out</button></div>;
-  if (access.data.role === "staff") return <div className="min-h-screen bg-background"><header className="flex items-center justify-between border-b bg-card px-6 py-4"><Link to="/staff" className="font-display text-lg font-bold">StockBook · Staff</Link><Link to="/entries" className="text-sm font-semibold text-primary">Entries</Link><button onClick={() => void signOut()} className="text-sm font-semibold text-primary">Sign out</button></header><main className="p-6">{children}</main></div>;
+  if (access.data.role === "staff") return <div className="min-h-screen bg-background"><header className="flex items-center justify-between border-b bg-card px-6 py-4"><Link to="/staff" className="font-display text-lg font-bold">StockBook · Staff</Link><div className="flex gap-4"><Link to="/entries" className="text-sm font-semibold text-primary">Entries</Link><Link to="/purchases" className="text-sm font-semibold text-primary">Purchases</Link></div><button onClick={() => void signOut()} className="text-sm font-semibold text-primary">Sign out</button></header><main className="p-6">{children}</main></div>;
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -187,7 +188,7 @@ export function StockbookShell({ children }: { children: ReactNode }) {
         </main>
       </div>
 
-      <nav className="mobile-tab-shadow fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-border/80 bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg lg:hidden" aria-label="Mobile navigation">
+      <nav className="mobile-tab-shadow fixed inset-x-0 bottom-0 z-40 grid grid-cols-7 border-t border-border/80 bg-card/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-lg lg:hidden" aria-label="Mobile navigation">
         {navigation.map(({ title, to, icon: Icon }) => {
           const active = pathname.startsWith(to);
           return (

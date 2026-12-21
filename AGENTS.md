@@ -34,3 +34,7 @@ use the editor.
 - Keep opening-cost storage in `item_costs`; membership-checked staff projections may return purchase/landed costs and stock value, but never owner catalogue, contact, audit or profit/analytics data.
 
 - Enforce entry creator/time immutability and per-type edit/archive permissions in database triggers as well as RLS; staff changes expire strictly at 24 hours.
+
+## Purchase accounting
+- Write multi-line purchases and linked bills/payments through atomic membership-checked database RPCs; direct browser writes remain unavailable so allocation and staff windows cannot be bypassed.
+- Replay inventory in effective-date order and keep sale cost snapshots owner-private and immutable; late bills enter valuation at recording time, never retroactively change historical sale costs.

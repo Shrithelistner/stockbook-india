@@ -327,6 +327,357 @@ export type Database = {
         }
         Relationships: []
       }
+      purchase_charge_additions: {
+        Row: {
+          allocation_method: string
+          amount: number
+          charges: NonNullable<Json>
+          created_at: string
+          created_by: string
+          deleted_at: string | null
+          deleted_by: string | null
+          id: string
+          notes: string
+          owner_id: string
+          purchase_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          allocation_method: string
+          amount: number
+          charges: NonNullable<Json>
+          created_at?: string
+          created_by?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          id?: string
+          notes?: string
+          owner_id: string
+          purchase_id: string
+          updated_at?: string
+        }
+        Update: {
+          allocation_method?: string
+          amount?: number
+          charges?: NonNullable<Json>
+          created_at?: string
+          created_by?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          id?: string
+          notes?: string
+          owner_id?: string
+          purchase_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_charge_additions_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_summary"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_charge_additions_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchase_charge_splits: {
+        Row: {
+          addition_id: string
+          amount: number
+          id: string
+          line_id: string
+          owner_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          addition_id: string
+          amount: number
+          id?: string
+          line_id: string
+          owner_id: string
+        }
+        Update: {
+          addition_id?: string
+          amount?: number
+          id?: string
+          line_id?: string
+          owner_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_charge_splits_addition_id_fkey"
+            columns: ["addition_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_charge_additions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_charge_splits_line_id_fkey"
+            columns: ["line_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_lines"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchase_lines: {
+        Row: {
+          allocated_extra: number
+          base_amount: number
+          created_at: string
+          created_by: string
+          deleted_at: string | null
+          deleted_by: string | null
+          id: string
+          item_id: string
+          item_name: string
+          owner_id: string
+          position: number
+          purchase_id: string
+          quantity: number
+          rate: number
+          unit: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          allocated_extra: number
+          base_amount: number
+          created_at?: string
+          created_by?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          id?: string
+          item_id: string
+          item_name: string
+          owner_id: string
+          position: number
+          purchase_id: string
+          quantity: number
+          rate: number
+          unit: string
+          updated_at?: string
+        }
+        Update: {
+          allocated_extra?: number
+          base_amount?: number
+          created_at?: string
+          created_by?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          id?: string
+          item_id?: string
+          item_name?: string
+          owner_id?: string
+          position?: number
+          purchase_id?: string
+          quantity?: number
+          rate?: number
+          unit?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_lines_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_lines_item_id_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "items_catalogue"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_lines_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_summary"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_lines_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchase_payments: {
+        Row: {
+          amount: number
+          created_at: string
+          created_by: string
+          deleted_at: string | null
+          deleted_by: string | null
+          id: string
+          notes: string
+          owner_id: string
+          payment_date: string
+          purchase_id: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          amount: number
+          created_at?: string
+          created_by?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          id?: string
+          notes?: string
+          owner_id: string
+          payment_date: string
+          purchase_id: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          created_by?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          id?: string
+          notes?: string
+          owner_id?: string
+          payment_date?: string
+          purchase_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchase_payments_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchase_summary"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "purchase_payments_purchase_id_fkey"
+            columns: ["purchase_id"]
+            isOneToOne: false
+            referencedRelation: "purchases"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      purchases: {
+        Row: {
+          allocation_method: string
+          charges: NonNullable<Json>
+          created_at: string
+          created_by: string
+          currency: string
+          deleted_at: string | null
+          deleted_by: string | null
+          due_date: string | null
+          exchange_rate: number
+          id: string
+          initial_extra: number
+          invoice_amount: number
+          notes: string
+          owner_id: string
+          purchase_date: string
+          purchase_type: string
+          supplier_id: string
+          supplier_name: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          allocation_method: string
+          charges?: NonNullable<Json>
+          created_at?: string
+          created_by?: string
+          currency: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          due_date?: string | null
+          exchange_rate: number
+          id?: string
+          initial_extra?: number
+          invoice_amount?: number
+          notes?: string
+          owner_id?: string
+          purchase_date: string
+          purchase_type: string
+          supplier_id: string
+          supplier_name: string
+          updated_at?: string
+        }
+        Update: {
+          allocation_method?: string
+          charges?: NonNullable<Json>
+          created_at?: string
+          created_by?: string
+          currency?: string
+          deleted_at?: string | null
+          deleted_by?: string | null
+          due_date?: string | null
+          exchange_rate?: number
+          id?: string
+          initial_extra?: number
+          invoice_amount?: number
+          notes?: string
+          owner_id?: string
+          purchase_date?: string
+          purchase_type?: string
+          supplier_id?: string
+          supplier_name?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchases_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      sale_cost_snapshots: {
+        Row: {
+          captured_at: string
+          entry_id: string
+          owner_id: string
+          unit_cost: number
+        }
+        ComputedFields: never
+        Insert: {
+          captured_at?: string
+          entry_id: string
+          owner_id: string
+          unit_cost: number
+        }
+        Update: {
+          captured_at?: string
+          entry_id?: string
+          owner_id?: string
+          unit_cost?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sale_cost_snapshots_entry_id_fkey"
+            columns: ["entry_id"]
+            isOneToOne: true
+            referencedRelation: "trading_entries"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       salesmen: {
         Row: {
           created_at: string
@@ -655,6 +1006,90 @@ export type Database = {
         ComputedFields: never
         Relationships: []
       }
+      purchase_summary: {
+        Row: {
+          allocation_method: string | null
+          amount_paid: number | null
+          charges: Json | null
+          created_at: string | null
+          created_by: string | null
+          currency: string | null
+          deleted_at: string | null
+          deleted_by: string | null
+          due_date: string | null
+          exchange_rate: number | null
+          extra_total: number | null
+          id: string | null
+          initial_extra: number | null
+          invoice_amount: number | null
+          notes: string | null
+          owner_id: string | null
+          pending_amount: number | null
+          purchase_date: string | null
+          purchase_type: string | null
+          supplier_id: string | null
+          supplier_name: string | null
+          updated_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          allocation_method?: string | null
+          amount_paid?: never
+          charges?: Json | null
+          created_at?: string | null
+          created_by?: string | null
+          currency?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          due_date?: string | null
+          exchange_rate?: number | null
+          extra_total?: never
+          id?: string | null
+          initial_extra?: number | null
+          invoice_amount?: number | null
+          notes?: string | null
+          owner_id?: string | null
+          pending_amount?: never
+          purchase_date?: string | null
+          purchase_type?: string | null
+          supplier_id?: string | null
+          supplier_name?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          allocation_method?: string | null
+          amount_paid?: never
+          charges?: Json | null
+          created_at?: string | null
+          created_by?: string | null
+          currency?: string | null
+          deleted_at?: string | null
+          deleted_by?: string | null
+          due_date?: string | null
+          exchange_rate?: number | null
+          extra_total?: never
+          id?: string | null
+          initial_extra?: number | null
+          invoice_amount?: number | null
+          notes?: string | null
+          owner_id?: string | null
+          pending_amount?: never
+          purchase_date?: string | null
+          purchase_type?: string | null
+          supplier_id?: string | null
+          supplier_name?: string | null
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "purchases_supplier_id_fkey"
+            columns: ["supplier_id"]
+            isOneToOne: false
+            referencedRelation: "suppliers"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Functions: {
       has_role: {
@@ -663,6 +1098,24 @@ export type Database = {
           _user_id: string
         }
         Returns: boolean
+      }
+      stockbook_add_purchase_charges: {
+        Args: {
+          p_charges: Json
+          p_id: string
+          p_manual: Json
+          p_method: string
+          p_notes: string
+        }
+        Returns: string
+      }
+      stockbook_archive_purchase: {
+        Args: { p_id: string; p_restore?: boolean }
+        Returns: undefined
+      }
+      stockbook_archive_purchase_payment: {
+        Args: { p_id: string; p_restore?: boolean }
+        Returns: undefined
       }
       stockbook_customer_balances: {
         Args: { p_offset?: number; p_query?: string }
@@ -689,6 +1142,19 @@ export type Database = {
           stock_value: number
         }[]
       }
+      stockbook_inventory_replay: {
+        Args: {
+          p_exclude?: string
+          p_item: string
+          p_owner: string
+          p_until?: string
+        }
+        Returns: {
+          average_cost: number
+          current_stock: number
+          stock_value: number
+        }[]
+      }
       stockbook_is_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
       stockbook_item_stats: {
         Args: Record<PropertyKey, never>
@@ -700,8 +1166,55 @@ export type Database = {
       }
       stockbook_owner_id: { Args: Record<PropertyKey, never>; Returns: string }
       stockbook_permission: { Args: { p_kind: string }; Returns: boolean }
+      stockbook_purchase_access: {
+        Args: { p_action: string; p_id: string }
+        Returns: {
+          allocation_method: string
+          charges: NonNullable<Json>
+          created_at: string
+          created_by: string
+          currency: string
+          deleted_at: string | null
+          deleted_by: string | null
+          due_date: string | null
+          exchange_rate: number
+          id: string
+          initial_extra: number
+          invoice_amount: number
+          notes: string
+          owner_id: string
+          purchase_date: string
+          purchase_type: string
+          supplier_id: string
+          supplier_name: string
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "purchases"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      stockbook_purchase_charge_total: {
+        Args: { p_charges: Json; p_type: string }
+        Returns: number
+      }
+      stockbook_purchase_payment: {
+        Args: {
+          p_amount: number
+          p_date: string
+          p_id: string
+          p_notes: string
+        }
+        Returns: string
+      }
       stockbook_save_item: {
         Args: { p_cost: number; p_id: string; p_item: Json }
+        Returns: string
+      }
+      stockbook_save_purchase: {
+        Args: { p_data: Json; p_id: string; p_lines: Json }
         Returns: string
       }
       stockbook_staff_customers: {
@@ -729,6 +1242,17 @@ export type Database = {
           name: string
           stock_value: number
           unit: string
+        }[]
+      }
+      stockbook_supplier_balances: {
+        Args: { p_offset?: number; p_query?: string }
+        Returns: {
+          amount_paid: number
+          id: string
+          invoice_amount: number
+          name: string
+          next_due: string
+          pending_amount: number
         }[]
       }
       stockbook_supplier_names: {

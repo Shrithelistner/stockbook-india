@@ -20,6 +20,7 @@ import { Route as AuthenticatedEntriesRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedItemsRouteImport } from './routes/_authenticated.items'
 import { Route as AuthenticatedLocationsRouteImport } from './routes/_authenticated.locations'
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated.profile'
+import { Route as AuthenticatedPurchasesRouteImport } from './routes/_authenticated.purchases'
 import { Route as AuthenticatedSalesmenRouteImport } from './routes/_authenticated.salesmen'
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated.settings'
 import { Route as AuthenticatedStaffRouteImport } from './routes/_authenticated.staff'
@@ -81,6 +82,11 @@ const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedPurchasesRoute = AuthenticatedPurchasesRouteImport.update({
+  id: '/purchases',
+  path: '/purchases',
+  getParentRoute: () => AuthenticatedRoute,
+} as any)
 const AuthenticatedSalesmenRoute = AuthenticatedSalesmenRouteImport.update({
   id: '/salesmen',
   path: '/salesmen',
@@ -124,6 +130,7 @@ export interface FileRoutesByFullPath {
   '/items': typeof AuthenticatedItemsRoute
   '/locations': typeof AuthenticatedLocationsRoute
   '/profile': typeof AuthenticatedProfileRoute
+  '/purchases': typeof AuthenticatedPurchasesRoute
   '/salesmen': typeof AuthenticatedSalesmenRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/staff': typeof AuthenticatedStaffRoute
@@ -142,6 +149,7 @@ export interface FileRoutesByTo {
   '/items': typeof AuthenticatedItemsRoute
   '/locations': typeof AuthenticatedLocationsRoute
   '/profile': typeof AuthenticatedProfileRoute
+  '/purchases': typeof AuthenticatedPurchasesRoute
   '/salesmen': typeof AuthenticatedSalesmenRoute
   '/settings': typeof AuthenticatedSettingsRoute
   '/staff': typeof AuthenticatedStaffRoute
@@ -162,6 +170,7 @@ export interface FileRoutesById {
   '/_authenticated/items': typeof AuthenticatedItemsRoute
   '/_authenticated/locations': typeof AuthenticatedLocationsRoute
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
+  '/_authenticated/purchases': typeof AuthenticatedPurchasesRoute
   '/_authenticated/salesmen': typeof AuthenticatedSalesmenRoute
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/staff': typeof AuthenticatedStaffRoute
@@ -182,6 +191,7 @@ export interface FileRouteTypes {
     | '/items'
     | '/locations'
     | '/profile'
+    | '/purchases'
     | '/salesmen'
     | '/settings'
     | '/staff'
@@ -200,6 +210,7 @@ export interface FileRouteTypes {
     | '/items'
     | '/locations'
     | '/profile'
+    | '/purchases'
     | '/salesmen'
     | '/settings'
     | '/staff'
@@ -219,6 +230,7 @@ export interface FileRouteTypes {
     | '/_authenticated/items'
     | '/_authenticated/locations'
     | '/_authenticated/profile'
+    | '/_authenticated/purchases'
     | '/_authenticated/salesmen'
     | '/_authenticated/settings'
     | '/_authenticated/staff'
@@ -313,6 +325,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedProfileRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/purchases': {
+      id: '/_authenticated/purchases'
+      path: '/purchases'
+      fullPath: '/purchases'
+      preLoaderRoute: typeof AuthenticatedPurchasesRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/salesmen': {
       id: '/_authenticated/salesmen'
       path: '/salesmen'
@@ -366,6 +385,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedItemsRoute: typeof AuthenticatedItemsRoute
   AuthenticatedLocationsRoute: typeof AuthenticatedLocationsRoute
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
+  AuthenticatedPurchasesRoute: typeof AuthenticatedPurchasesRoute
   AuthenticatedSalesmenRoute: typeof AuthenticatedSalesmenRoute
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedStaffRoute: typeof AuthenticatedStaffRoute
@@ -382,6 +402,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedItemsRoute: AuthenticatedItemsRoute,
   AuthenticatedLocationsRoute: AuthenticatedLocationsRoute,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
+  AuthenticatedPurchasesRoute: AuthenticatedPurchasesRoute,
   AuthenticatedSalesmenRoute: AuthenticatedSalesmenRoute,
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedStaffRoute: AuthenticatedStaffRoute,
