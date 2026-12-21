@@ -1,4 +1,6 @@
 import { useState, type FormEvent, type ReactNode } from "react";
+import { SearchInput } from "@/components/search-input";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
   Plus,
@@ -146,7 +148,8 @@ function PurchasePicker({
   onChange: (id: string) => void;
   label: string;
 }) {
-  const [q, setQ] = useState("");
+  const [typed, setQ] = useState("");
+  const q = useDebouncedValue(typed);
   const [offset, setOffset] = useState(0);
   const result = useQuery({
     queryKey: ["stockbook", "purchase-picker", type, q, offset],
@@ -166,7 +169,7 @@ function PurchasePicker({
       <Input
         aria-label={`Find ${label.toLowerCase()}`}
         placeholder={`Search ${type} names…`}
-        value={q}
+        value={typed}
         onChange={(e) => {
           setQ(e.target.value);
           setOffset(0);
@@ -619,11 +622,11 @@ export function PurchasesPage({
       <div className="stockbook-surface rounded-2xl border bg-card p-4">
         <div className="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(180px,1fr)_150px_160px_150px_auto]">
           <Field label="Search purchases">
-            <Input
+            <SearchInput
               aria-label="Search purchases"
               placeholder="Supplier or notes…"
               value={search.q}
-              onChange={(e) => change({ q: e.target.value })}
+              onCommit={(q) => change({ q: q })}
             />
           </Field>
           <Choice

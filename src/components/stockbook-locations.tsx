@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { SearchInput } from "@/components/search-input";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Archive,
@@ -571,12 +572,12 @@ export function LocationsWorkspace({ search, onSearchChange }: LocationProps) {
           <div className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto_auto]">
             <label className="relative">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
+              <SearchInput
                 className="h-10 pl-9 text-xs"
                 aria-label={`Search ${kind}`}
                 placeholder={`Search ${kind}…`}
                 value={search.q}
-                onChange={(event) => onSearchChange({ q: event.target.value, page: 1 })}
+                onCommit={(q) => onSearchChange({ q: q, page: 1 })}
               />
             </label>
             {kind === "cities" ? (

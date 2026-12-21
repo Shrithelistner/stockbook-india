@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
@@ -6,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { formatIndianNumber, formatRupees } from "@/lib/stockbook";
 export function StaffWorkspace() {
-  const [q, setQ] = useState("");
+  const [typed, setQ] = useState("");
+  const q = useDebouncedValue(typed);
   const [page, setPage] = useState(0);
   const stock = useQuery({
     queryKey: ["stockbook", "staff-stock", q, page],
@@ -40,7 +42,7 @@ export function StaffWorkspace() {
       <Input
         aria-label="Search stock and customers"
         placeholder="Search stock and customers"
-        value={q}
+        value={typed}
         onChange={(e) => {
           setQ(e.target.value);
           setPage(0);

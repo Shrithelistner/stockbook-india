@@ -1,4 +1,6 @@
 import { useState, type FormEvent } from "react";
+import { SearchInput } from "@/components/search-input";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Plus, Pencil, Archive, ReceiptText } from "lucide-react";
@@ -37,7 +39,8 @@ function RecordPicker({
   value: string;
   onChange: (value: string) => void;
 }) {
-  const [q, setQ] = useState("");
+  const [typed, setQ] = useState("");
+  const q = useDebouncedValue(typed);
   const [page, setPage] = useState(0);
   const result = useQuery({
     queryKey: ["stockbook", "entry-picker", type, q, page],
@@ -60,7 +63,7 @@ function RecordPicker({
       <Input
         aria-label={`Find ${type}`}
         placeholder={`Find ${type} by name`}
-        value={q}
+        value={typed}
         onChange={(e) => {
           setQ(e.target.value);
           setPage(0);
@@ -255,10 +258,10 @@ export function EntriesPage({
         </Button>
       </header>
       <div className="mb-5 grid gap-3 sm:grid-cols-4">
-        <Input
+        <SearchInput
           aria-label="Search entry notes"
           value={search.q}
-          onChange={(e) => onSearchChange({ q: e.target.value, page: 1 })}
+          onCommit={(q) => onSearchChange({ q: q, page: 1 })}
           placeholder="Search entry notes"
         />
         <Select value={search.kind} onValueChange={(kind) => onSearchChange({ kind, page: 1 })}>

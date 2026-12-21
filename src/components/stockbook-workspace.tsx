@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { SearchInput } from "@/components/search-input";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -669,12 +670,12 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
           <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 lg:flex lg:items-center lg:justify-between">
             <label className="relative min-w-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
+              <SearchInput
                 className="h-10 w-full pl-9 text-xs sm:w-[min(100%,290px)]"
                 placeholder={`Search ${meta.plural.toLowerCase()} by name…`}
                 aria-label={`Search ${meta.plural.toLowerCase()} by name`}
                 value={search.q}
-                onChange={(event) => onSearchChange({ q: event.target.value, page: 1 })}
+                onCommit={(q) => onSearchChange({ q: q, page: 1 })}
               />
             </label>
             <div className="flex min-w-0 items-center justify-end gap-2">

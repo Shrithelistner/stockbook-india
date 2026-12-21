@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
@@ -44,7 +45,8 @@ export function UsersPage() {
   const queryClient = useQueryClient();
   const create = useServerFn(createStaffLogin);
   const [open, setOpen] = useState(false);
-  const [q, setQ] = useState("");
+  const [typed, setQ] = useState("");
+  const q = useDebouncedValue(typed);
   const [page, setPage] = useState(0);
   const users = useQuery({
     queryKey: ["stockbook", "users", q, page],
@@ -113,7 +115,7 @@ export function UsersPage() {
       <div className="mb-5 flex flex-wrap justify-between gap-3">
         <Input
           aria-label="Search users"
-          value={q}
+          value={typed}
           onChange={(e) => {
             setQ(e.target.value);
             setPage(0);

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { SearchInput } from "@/components/search-input";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowUp,
@@ -134,12 +135,12 @@ export function ActivityWorkspace({ search, onSearchChange }: ActivityProps) {
         <div className="grid gap-3 border-b border-border/75 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:p-5">
           <label className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
+            <SearchInput
               className="h-10 pl-9 text-xs"
               placeholder="Search record type…"
               aria-label="Search activity by record type"
               value={search.q}
-              onChange={(event) => onSearchChange({ q: event.target.value, page: 1 })}
+              onCommit={(q) => onSearchChange({ q: q, page: 1 })}
             />
           </label>
           <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
