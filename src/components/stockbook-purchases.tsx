@@ -478,15 +478,13 @@ export function PurchasesPage({
   });
   const saveView = useMutation({
     mutationFn: async () => {
-      const r = await supabase
-        .from("saved_views")
-        .insert({
-          entity_type: "purchases",
-          name: viewName.trim(),
-          filters: search,
-          sort_by: search.sort,
-          sort_direction: "desc",
-        });
+      const r = await supabase.from("saved_views").insert({
+        entity_type: "purchases",
+        name: viewName.trim(),
+        filters: search,
+        sort_by: search.sort,
+        sort_direction: "desc",
+      });
       if (r.error) throw r.error;
     },
     onSuccess: async () => {

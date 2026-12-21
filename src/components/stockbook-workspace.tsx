@@ -1691,15 +1691,13 @@ export function SavedViews({
       ? search.sort.split(":")
       : [search.sort, search.direction];
     const filters = { q: search.q, status: search.status, category: search.category };
-    const { error } = await supabase
-      .from("saved_views")
-      .insert({
-        entity_type: entity,
-        name: cleanName,
-        filters,
-        sort_by: sortBits[0] ?? "name",
-        sort_direction: sortBits[1] === "desc" ? "desc" : "asc",
-      });
+    const { error } = await supabase.from("saved_views").insert({
+      entity_type: entity,
+      name: cleanName,
+      filters,
+      sort_by: sortBits[0] ?? "name",
+      sort_direction: sortBits[1] === "desc" ? "desc" : "asc",
+    });
     setPending(false);
     if (error) {
       toast.error("That view couldn't be saved. Check its name and try again.");
