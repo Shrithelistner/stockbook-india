@@ -38,7 +38,9 @@ async function loadOverview(userId: string) {
       .select("*")
       .eq("is_low_stock", true)
       .is("deleted_at", null)
-      .order("opening_stock")
+      // Lowest stock right now first (opening stock is only the starting figure).
+      .order("current_stock")
+      .order("id")
       .limit(5),
     supabase.from("customers").select("id", { count: "exact", head: true }).is("deleted_at", null),
     supabase.from("suppliers").select("id", { count: "exact", head: true }).is("deleted_at", null),
