@@ -29,6 +29,17 @@ import { formatRupees, formatIndianNumber } from "@/lib/stockbook";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Entry = Tables<"trading_entries">;
+type EntryWithNames = Entry & {
+  item?: { name: string; unit: string } | null;
+  customer?: { name: string } | null;
+  supplier?: { name: string } | null;
+};
+const entryColumnsWithNames =
+  "*, item:items!trading_entries_item_id_fkey(name,unit), customer:customers(name), supplier:suppliers(name)";
+function entryNames(row: EntryWithNames) {
+  const party = row.customer?.name ?? row.supplier?.name;
+  return [row.item?.name, party].filter(Boolean).join(" · ");
+}
 type EntrySearch = { q: string; kind: string; status: string; sort: string; page: number };
 function RecordPicker({
   type,
@@ -137,18 +148,27 @@ export function EntriesPage({
   const owner = access.data?.role === "owner";
   const permitted = entryKinds.filter((k) => owner || permissions[k] === true);
   const rows = useQuery({
-    queryKey: ["stockbook", "entries", search],
+    queryKey: ["stockbook", "entries", search, owner],
+    enabled: access.isSuccess,
     queryFn: async () => {
-      let r = supabase.from("trading_entries").select("*", { count: "exact" });
-      r = search.status === "archived" ? r.not("deleted_at", "is", null) : r.is("deleted_at", null);
-      if (entryKinds.includes(search.kind as EntryKind)) r = r.eq("kind", search.kind);
-      if (search.q.trim()) r = r.ilike("notes", `%${search.q.replaceAll("%", "")}%`);
-      const result = await r
-        .order("created_at", { ascending: search.sort === "oldest" })
-        .order("id")
-        .range(Math.max(0, search.page - 1) * 25, Math.max(0, search.page - 1) * 25 + 24);
+      const load = async (columns: string) => {
+        let r = supabase.from("trading_entries").select(columns, { count: "exact" });
+        r =
+          search.status === "archived" ? r.not("deleted_at", "is", null) : r.is("deleted_at", null);
+        if (entryKinds.includes(search.kind as EntryKind)) r = r.eq("kind", search.kind);
+        if (search.q.trim()) r = r.ilike("notes", `%${search.q.replaceAll("%", "")}%`);
+        return r
+          .order("created_at", { ascending: search.sort === "oldest" })
+          .order("id")
+          .range(Math.max(0, search.page - 1) * 25, Math.max(0, search.page - 1) * 25 + 24);
+      };
+      // The owner can read item, customer and supplier names directly. Staff cannot (by design),
+      // so they get the plain entry until a names RPC exists. If the joined query ever fails,
+      // fall back to the plain entry rather than showing nothing.
+      let result = owner ? await load(entryColumnsWithNames) : null;
+      if (!result || result.error) result = await load("*");
       if (result.error) throw result.error;
-      return { rows: result.data, count: result.count ?? 0 };
+      return { rows: result.data as unknown as EntryWithNames[], count: result.count ?? 0 };
     },
   });
   async function invalidate() {
@@ -326,14 +346,17 @@ export function EntriesPage({
                     {row.kind} · {own ? "Your entry" : "Workspace entry"}{" "}
                     {row.deleted_at ? "· Archived" : ""}
                   </p>
-                  <p className="mt-2 font-semibold">{row.notes || "No notes"}</p>
+                  {entryNames(row) && <p className="mt-2 font-semibold">{entryNames(row)}</p>}
+                  <p className={entryNames(row) ? "mt-1 text-sm" : "mt-2 font-semibold"}>
+                    {row.notes || "No notes"}
+                  </p>
                   <p className="mt-1 text-xs text-muted-foreground">
                     {new Date(row.created_at).toLocaleString("en-IN")} ·{" "}
                     {row.kind === "payments"
                       ? row.direction === "in"
                         ? "Received"
                         : "Paid"
-                      : `${formatIndianNumber(row.quantity)} units · ${formatRupees(row.rate)} per unit`}
+                      : `${formatIndianNumber(row.quantity)} ${row.item?.unit ?? "units"} · ${formatRupees(row.rate)} per ${row.item?.unit ?? "unit"}`}
                   </p>
                   {row.kind === "purchases" && (
                     <p className="mt-1 text-xs text-muted-foreground">
