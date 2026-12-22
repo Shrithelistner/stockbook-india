@@ -1,4 +1,4 @@
-import { istDate, type AnalyticsEntry } from "@/lib/stockbook-analytics";
+import { entryDay, type AnalyticsEntry } from "@/lib/stockbook-analytics";
 
 export type FeedbackNote = { date: string; note: string; tag: string; rating: number | null };
 export type CustomerAlert = { days?: number | undefined; paused?: boolean };
@@ -41,7 +41,8 @@ export type CustomerActivity = {
 
 /**
  * Per-customer order and money summary.
- * Outstanding = sales − customer returns − payments received + refunds paid (same rule as the app's balances).
+ * Outstanding = sales − customer returns − payments received − discounts − write-offs + refunds paid
+ * (same rule as the database's customer balances).
  * Several sale entries on one day count as one order day.
  */
 export function customerActivity(entries: ReadonlyArray<AnalyticsEntry>) {
@@ -67,13 +68,15 @@ export function customerActivity(entries: ReadonlyArray<AnalyticsEntry>) {
   for (const e of entries) {
     if (!e.customer_id) continue;
     const a = get(e.customer_id);
-    const date = istDate(e.created_at);
+    const date = entryDay(e);
     const amount = Number(e.total_amount ?? 0);
     if (e.kind === "sales") {
       a.days.add(date);
       a.salesValue += amount;
       a.outstanding += amount;
     } else if (e.kind === "returns" && e.direction === "in") a.outstanding -= amount;
+    else if (e.kind === "discounts" || e.kind === "write_offs")
+      a.outstanding -= Number(e.payment_amount);
     else if (e.kind === "payments") {
       const pay = Number(e.payment_amount);
       if (e.direction === "in") {
@@ -146,8 +149,8 @@ export function itemBuyers(
     if (!b) {
       map.set(e.customer_id, {
         customer_id: e.customer_id,
-        lastAt: e.created_at,
-        lastDate: istDate(e.created_at),
+        lastAt: `${entryDay(e)}|${e.created_at}`,
+        lastDate: entryDay(e),
         lastRate: Number(e.rate),
         lastQuantity: q,
         totalQuantity: q,
@@ -157,9 +160,10 @@ export function itemBuyers(
     }
     b.totalQuantity += q;
     b.times += 1;
-    if (e.created_at > b.lastAt) {
-      b.lastAt = e.created_at;
-      b.lastDate = istDate(e.created_at);
+    const at = `${entryDay(e)}|${e.created_at}`;
+    if (at > b.lastAt) {
+      b.lastAt = at;
+      b.lastDate = entryDay(e);
       b.lastRate = Number(e.rate);
       b.lastQuantity = q;
     }

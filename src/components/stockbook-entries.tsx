@@ -3,7 +3,7 @@ import { SearchInput } from "@/components/search-input";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Plus, Pencil, Archive, ReceiptText } from "lucide-react";
+import { Plus, Pencil, Archive, ReceiptText, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,22 +24,39 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useStockbookAuth } from "@/hooks/use-stockbook-auth";
 import { loadAccess } from "@/lib/stockbook-access";
-import { entryKinds, entryTotal, canChangeEntry, type EntryKind } from "@/lib/stockbook-entries";
+import {
+  canChangeEntry,
+  cleanSearch,
+  entryAmount,
+  entryKindLabels,
+  entryKinds,
+  entryTotal,
+  indiaToday,
+  isMoneyOnly,
+  newBillNumber,
+  readBillLines,
+  salesmanKinds,
+  type BillLine,
+  type EntryKind,
+} from "@/lib/stockbook-entries";
+import { periodOf } from "@/lib/stockbook-analytics";
 import { formatRupees, formatIndianNumber } from "@/lib/stockbook";
 import type { Tables } from "@/integrations/supabase/types";
 
 type Entry = Tables<"trading_entries">;
-type EntryWithNames = Entry & {
-  item?: { name: string; unit: string } | null;
-  customer?: { name: string } | null;
-  supplier?: { name: string } | null;
+type EntryNames = {
+  item_name: string | null;
+  item_unit: string | null;
+  customer_name: string | null;
+  supplier_name: string | null;
+  salesman_name: string | null;
 };
-const entryColumnsWithNames =
-  "*, item:items!trading_entries_item_id_fkey(name,unit), customer:customers(name), supplier:suppliers(name)";
+type EntryWithNames = Entry & { names?: EntryNames | undefined };
 function entryNames(row: EntryWithNames) {
-  const party = row.customer?.name ?? row.supplier?.name;
-  return [row.item?.name, party].filter(Boolean).join(" · ");
+  const party = row.names?.customer_name ?? row.names?.supplier_name;
+  return [row.names?.item_name, party].filter(Boolean).join(" · ");
 }
+const dateLabel = (date: string) => periodOf(date, "day").label;
 type EntrySearch = { q: string; kind: string; status: string; sort: string; page: number };
 function RecordPicker({
   type,
@@ -129,13 +146,14 @@ export function EntriesPage({
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<Entry | null>(null);
   const [kind, setKind] = useState<EntryKind>("sales");
-  const [item, setItem] = useState("");
+  const [entryDate, setEntryDate] = useState(indiaToday());
+  const [salesman, setSalesman] = useState("");
+  const [billNo, setBillNo] = useState("");
+  const [lines, setLines] = useState<BillLine[]>([{ item: "", quantity: "1", rate: "" }]);
   const [customer, setCustomer] = useState("");
   const [supplier, setSupplier] = useState("");
   const [party, setParty] = useState("customer");
   const [direction, setDirection] = useState<"in" | "out">("in");
-  const [quantity, setQuantity] = useState("1");
-  const [rate, setRate] = useState("");
   const [expense, setExpense] = useState("0");
   const [payment, setPayment] = useState("");
   const [notes, setNotes] = useState("");
@@ -148,27 +166,38 @@ export function EntriesPage({
   const owner = access.data?.role === "owner";
   const permitted = entryKinds.filter((k) => owner || permissions[k] === true);
   const rows = useQuery({
-    queryKey: ["stockbook", "entries", search, owner],
+    queryKey: ["stockbook", "entries", search],
     enabled: access.isSuccess,
     queryFn: async () => {
-      const load = async (columns: string) => {
-        let r = supabase.from("trading_entries").select(columns, { count: "exact" });
-        r =
-          search.status === "archived" ? r.not("deleted_at", "is", null) : r.is("deleted_at", null);
-        if (entryKinds.includes(search.kind as EntryKind)) r = r.eq("kind", search.kind);
-        if (search.q.trim()) r = r.ilike("notes", `%${search.q.replaceAll("%", "")}%`);
-        return r
-          .order("created_at", { ascending: search.sort === "oldest" })
-          .order("id")
-          .range(Math.max(0, search.page - 1) * 25, Math.max(0, search.page - 1) * 25 + 24);
-      };
-      // The owner can read item, customer and supplier names directly. Staff cannot (by design),
-      // so they get the plain entry until a names RPC exists. If the joined query ever fails,
-      // fall back to the plain entry rather than showing nothing.
-      let result = owner ? await load(entryColumnsWithNames) : null;
-      if (!result || result.error) result = await load("*");
+      let r = supabase.from("trading_entries").select("*", { count: "exact" });
+      r = search.status === "archived" ? r.not("deleted_at", "is", null) : r.is("deleted_at", null);
+      if (entryKinds.includes(search.kind as EntryKind)) r = r.eq("kind", search.kind);
+      const q = cleanSearch(search.q);
+      if (q) r = r.or(`notes.ilike.%${q}%,bill_no.ilike.%${q}%`);
+      const ascending = search.sort === "oldest";
+      const result = await r
+        .order("entry_date", { ascending })
+        .order("created_at", { ascending })
+        .order("id")
+        .range(Math.max(0, search.page - 1) * 25, Math.max(0, search.page - 1) * 25 + 24);
       if (result.error) throw result.error;
-      return { rows: result.data as unknown as EntryWithNames[], count: result.count ?? 0 };
+      // Names come from a database function that staff may use too (no phone or other details).
+      const ids = result.data.map((row) => row.id);
+      const names = ids.length ? await supabase.rpc("stockbook_entry_names", { p_ids: ids }) : null;
+      const byId = new Map((names?.data ?? []).map((n) => [n.id, n]));
+      return {
+        rows: result.data.map((row): EntryWithNames => ({ ...row, names: byId.get(row.id) })),
+        count: result.count ?? 0,
+      };
+    },
+  });
+  const salesmen = useQuery({
+    queryKey: ["stockbook", "salesman-names"],
+    enabled: access.isSuccess,
+    queryFn: async () => {
+      const r = await supabase.rpc("stockbook_salesman_names");
+      if (r.error) throw r.error;
+      return r.data;
     },
   });
   async function invalidate() {
@@ -176,45 +205,70 @@ export function EntriesPage({
   }
   const save = useMutation({
     mutationFn: async () => {
-      const hasItem = kind !== "payments";
+      const hasItem = !isMoneyOnly(kind);
       const usesParty = kind !== "adjustments";
-      if (hasItem && !item) throw new Error("Choose an item.");
+      const customerOnly = kind === "sales" || kind === "discounts" || kind === "write_offs";
       const customerId =
-        usesParty && (kind === "sales" || (kind !== "purchases" && party === "customer"))
+        usesParty && (customerOnly || (kind !== "purchases" && party === "customer"))
           ? customer
           : null;
       const supplierId =
-        usesParty && (kind === "purchases" || (kind !== "sales" && party === "supplier"))
+        usesParty && !customerOnly && (kind === "purchases" || party === "supplier")
           ? supplier
           : null;
       if (usesParty && !customerId && !supplierId)
-        throw new Error("Choose a customer or supplier.");
-      const data = {
+        throw new Error(customerOnly ? "Choose a customer." : "Choose a customer or supplier.");
+      if (!entryDate || entryDate > indiaToday())
+        throw new Error("Choose a date that is not in the future.");
+      const read = hasItem
+        ? readBillLines(lines)
+        : { lines: [{ item_id: null, quantity: 0, rate: 0 }] };
+      if ("error" in read) throw new Error(read.error);
+      const amount = Number(payment);
+      if (!hasItem && !(amount > 0)) throw new Error("Enter an amount above 0.");
+      const takesSalesman =
+        salesmanKinds.includes(kind) && (kind !== "returns" || party === "customer");
+      const bill =
+        billNo.trim() ||
+        (!editing && kind === "sales" && read.lines.length > 1 ? newBillNumber(entryDate) : "");
+      const base = {
         kind,
-        item_id: hasItem ? item : null,
+        entry_date: entryDate,
+        salesman_id: takesSalesman && salesman ? salesman : null,
+        bill_no: bill || null,
         customer_id: customerId,
         supplier_id: supplierId,
-        quantity: hasItem ? Number(quantity) : 0,
-        rate: hasItem ? Number(rate || 0) : 0,
         landed_expense: kind === "purchases" ? Number(expense) : 0,
-        payment_amount: kind === "payments" ? Number(payment) : 0,
-        direction: kind === "returns" ? (party === "customer" ? "in" : "out") : direction,
+        payment_amount: hasItem ? 0 : amount,
+        direction:
+          kind === "returns"
+            ? party === "customer"
+              ? "in"
+              : "out"
+            : kind === "discounts" || kind === "write_offs"
+              ? "in"
+              : direction,
         notes,
       };
+      const rowsToSave = read.lines.map((l) => ({ ...base, ...l }));
+      // All lines of a bill go in one request, so they are saved together or not at all.
       const r = editing
         ? await supabase
             .from("trading_entries")
-            .update(data)
+            .update(rowsToSave[0]!)
             .eq("id", editing.id)
             .select("id")
-            .single()
-        : await supabase.from("trading_entries").insert(data).select("id").single();
+        : await supabase.from("trading_entries").insert(rowsToSave).select("id");
       if (r.error) throw r.error;
-      return r.data;
+      return { count: r.data.length, bill };
     },
-    onSuccess: async () => {
+    onSuccess: async ({ count, bill }) => {
       setOpen(false);
-      toast.success("Entry saved. Stock and balances updated.");
+      toast.success(
+        count > 1
+          ? `Bill ${bill} saved with ${count} items.`
+          : "Entry saved. Stock and balances updated.",
+      );
       await invalidate();
     },
     onError: (e) => toast.error(e.message),
@@ -238,25 +292,50 @@ export function EntriesPage({
   function show(row: Entry | null) {
     setEditing(row);
     setKind((row?.kind as EntryKind) ?? permitted[0] ?? "sales");
-    setItem(row?.item_id ?? "");
+    setEntryDate(row?.entry_date ?? indiaToday());
+    setSalesman(row?.salesman_id ?? "");
+    setBillNo(row?.bill_no ?? "");
+    setLines([
+      {
+        item: row?.item_id ?? "",
+        quantity: String(row?.quantity || 1),
+        rate: row ? String(row.rate) : "",
+      },
+    ]);
     setCustomer(row?.customer_id ?? "");
     setSupplier(row?.supplier_id ?? "");
     setParty(row?.supplier_id ? "supplier" : "customer");
     setDirection((row?.direction as "in" | "out") ?? "in");
-    setQuantity(String(row?.quantity ?? 1));
-    setRate(String(row?.rate ?? ""));
     setExpense(String(row?.landed_expense ?? 0));
-    setPayment(String(row?.payment_amount ?? ""));
+    setPayment(row && isMoneyOnly(row.kind as EntryKind) ? String(row.payment_amount) : "");
     setNotes(row?.notes ?? "");
     setOpen(true);
   }
-  const total = entryTotal(
-    kind,
-    Number(quantity),
-    Number(rate || 0),
-    Number(expense || 0),
-    Number(payment || 0),
+  // Pre-fill the customer's usual salesman when none is chosen yet.
+  async function chooseCustomer(id: string) {
+    setCustomer(id);
+    if (salesman || !id) return;
+    const r = await supabase.rpc("stockbook_customer_salesman", { p_customer: id });
+    if (!r.error && r.data) setSalesman(r.data);
+  }
+  const updateLine = (n: number, patch: Partial<BillLine>) =>
+    setLines((all) => all.map((l, i) => (i === n ? { ...l, ...patch } : l)));
+  const billTotal = lines.reduce(
+    (sum, l) => sum + Number(l.quantity || 0) * Number(l.rate || 0),
+    0,
   );
+  const firstLine = lines[0] ?? { item: "", quantity: "0", rate: "0" };
+  const total =
+    kind === "sales"
+      ? billTotal
+      : entryTotal(
+          kind,
+          Number(firstLine.quantity),
+          Number(firstLine.rate || 0),
+          Number(expense || 0),
+          Number(payment || 0),
+        );
+  const showSalesman = salesmanKinds.includes(kind) && (kind !== "returns" || party === "customer");
   function submit(e: FormEvent) {
     e.preventDefault();
     save.mutate();
@@ -270,7 +349,8 @@ export function EntriesPage({
           </p>
           <h1 className="mt-2 font-display text-3xl font-extrabold">Entries</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Sales, purchases, payments, returns and adjustments. Each stock entry records one item.
+            Sales bills (one or more items), purchases, payments, returns, adjustments, discounts
+            and write-offs.
           </p>
         </div>
         <Button disabled={!permitted.length} onClick={() => show(null)}>
@@ -279,10 +359,10 @@ export function EntriesPage({
       </header>
       <div className="mb-5 grid gap-3 sm:grid-cols-4">
         <SearchInput
-          aria-label="Search entry notes"
+          aria-label="Search notes or bill number"
           value={search.q}
           onCommit={(q) => onSearchChange({ q: q, page: 1 })}
-          placeholder="Search entry notes"
+          placeholder="Search notes or bill no."
         />
         <Select value={search.kind} onValueChange={(kind) => onSearchChange({ kind, page: 1 })}>
           <SelectTrigger aria-label="Filter entry type">
@@ -292,7 +372,7 @@ export function EntriesPage({
             <SelectItem value="all">All entry types</SelectItem>
             {entryKinds.map((k) => (
               <SelectItem key={k} value={k}>
-                {k}
+                {entryKindLabels[k]}
               </SelectItem>
             ))}
           </SelectContent>
@@ -343,21 +423,30 @@ export function EntriesPage({
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wide text-primary">
-                    {row.kind} · {own ? "Your entry" : "Workspace entry"}{" "}
-                    {row.deleted_at ? "· Archived" : ""}
+                    {entryKindLabels[row.kind as EntryKind] ?? row.kind} ·{" "}
+                    {own ? "Your entry" : "Workspace entry"} {row.deleted_at ? "· Archived" : ""}
                   </p>
                   {entryNames(row) && <p className="mt-2 font-semibold">{entryNames(row)}</p>}
                   <p className={entryNames(row) ? "mt-1 text-sm" : "mt-2 font-semibold"}>
                     {row.notes || "No notes"}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {new Date(row.created_at).toLocaleString("en-IN")} ·{" "}
-                    {row.kind === "payments"
-                      ? row.direction === "in"
-                        ? "Received"
-                        : "Paid"
-                      : `${formatIndianNumber(row.quantity)} ${row.item?.unit ?? "units"} · ${formatRupees(row.rate)} per ${row.item?.unit ?? "unit"}`}
+                    {dateLabel(row.entry_date)}
+                    {row.bill_no && ` · Bill ${row.bill_no}`}
+                    {row.names?.salesman_name && ` · ${row.names.salesman_name}`} ·{" "}
+                    {isMoneyOnly(row.kind as EntryKind)
+                      ? row.kind === "payments"
+                        ? row.direction === "in"
+                          ? "Received"
+                          : "Paid"
+                        : "Reduces what the customer owes"
+                      : `${formatIndianNumber(row.quantity)} ${row.names?.item_unit ?? "units"} · ${formatRupees(row.rate)} per ${row.names?.item_unit ?? "unit"}`}
                   </p>
+                  {row.entry_date !== indiaToday(Date.parse(row.created_at)) && (
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Recorded {new Date(row.created_at).toLocaleString("en-IN")}
+                    </p>
+                  )}
                   {row.kind === "purchases" && (
                     <p className="mt-1 text-xs text-muted-foreground">
                       Landed expense: {formatRupees(row.landed_expense)} · Landed cost per unit:{" "}
@@ -366,7 +455,7 @@ export function EntriesPage({
                   )}
                 </div>
                 <div className="flex items-center gap-2">
-                  <span className="mr-2 font-bold">{formatRupees(row.total_amount ?? 0)}</span>
+                  <span className="mr-2 font-bold">{formatRupees(entryAmount(row))}</span>
                   {!row.deleted_at && allow("edit_own") && (
                     <Button variant="outline" size="sm" onClick={() => show(row)}>
                       <Pencil className="size-3" />
@@ -438,13 +527,44 @@ export function EntriesPage({
                 <SelectContent>
                   {permitted.map((k) => (
                     <SelectItem key={k} value={k}>
-                      {k}
+                      {entryKindLabels[k]}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
-            {kind !== "payments" && <RecordPicker type="item" value={item} onChange={setItem} />}{" "}
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <Label htmlFor="entry-date">Date</Label>
+                <Input
+                  id="entry-date"
+                  type="date"
+                  max={indiaToday()}
+                  value={entryDate}
+                  onChange={(e) => setEntryDate(e.target.value)}
+                  required
+                  className="mt-2"
+                />
+              </div>
+              {(kind === "sales" ||
+                kind === "discounts" ||
+                kind === "write_offs" ||
+                kind === "returns") && (
+                <div>
+                  <Label htmlFor="entry-bill">Bill no. (optional)</Label>
+                  <Input
+                    id="entry-bill"
+                    value={billNo}
+                    maxLength={40}
+                    onChange={(e) => setBillNo(e.target.value)}
+                    placeholder={
+                      kind === "sales" && lines.length > 1 ? "Made for you if blank" : ""
+                    }
+                    className="mt-2"
+                  />
+                </div>
+              )}
+            </div>
             {(kind === "payments" || kind === "returns") && (
               <div>
                 <Label htmlFor="entry-party">Party type</Label>
@@ -460,12 +580,39 @@ export function EntriesPage({
               </div>
             )}
             {kind === "sales" ||
+            kind === "discounts" ||
+            kind === "write_offs" ||
             ((kind === "payments" || kind === "returns") && party === "customer") ? (
-              <RecordPicker type="customer" value={customer} onChange={setCustomer} />
+              <RecordPicker
+                type="customer"
+                value={customer}
+                onChange={(id) => void chooseCustomer(id)}
+              />
             ) : kind === "purchases" ||
               ((kind === "payments" || kind === "returns") && party === "supplier") ? (
               <RecordPicker type="supplier" value={supplier} onChange={setSupplier} />
             ) : null}
+            {showSalesman && (
+              <div>
+                <Label htmlFor="entry-salesman">Salesman</Label>
+                <Select
+                  value={salesman || "none"}
+                  onValueChange={(v) => setSalesman(v === "none" ? "" : v)}
+                >
+                  <SelectTrigger id="entry-salesman" className="mt-2">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">No salesman</SelectItem>
+                    {salesmen.data?.map((m) => (
+                      <SelectItem key={m.id} value={m.id}>
+                        {m.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
             {(kind === "payments" || kind === "adjustments") && (
               <div>
                 <Label htmlFor="entry-direction">Direction</Label>
@@ -484,41 +631,70 @@ export function EntriesPage({
                 </Select>
               </div>
             )}
-            {kind !== "payments" && (
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="entry-quantity">Quantity</Label>
-                  <Input
-                    id="entry-quantity"
-                    type="number"
-                    min="0.001"
-                    step="0.001"
-                    value={quantity}
-                    onChange={(e) => setQuantity(e.target.value)}
-                    required
-                    className="mt-2"
+            {!isMoneyOnly(kind) &&
+              lines.map((line, n) => (
+                <fieldset key={n} className="space-y-3 rounded-xl border p-3">
+                  <legend className="px-1 text-xs font-semibold text-muted-foreground">
+                    {lines.length > 1 ? `Item ${n + 1}` : "Item"}
+                  </legend>
+                  <RecordPicker
+                    type="item"
+                    value={line.item}
+                    onChange={(item) => updateLine(n, { item })}
                   />
-                </div>
-                {kind !== "adjustments" && (
-                  <div>
-                    <Label htmlFor="entry-rate">
-                      {kind === "purchases"
-                        ? "Purchase cost per unit"
-                        : "Transaction rate per unit"}
-                    </Label>
-                    <Input
-                      id="entry-rate"
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={rate}
-                      onChange={(e) => setRate(e.target.value)}
-                      required
-                      className="mt-2"
-                    />
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <Label htmlFor={`entry-quantity-${n}`}>Quantity</Label>
+                      <Input
+                        id={`entry-quantity-${n}`}
+                        type="number"
+                        min="0.001"
+                        step="0.001"
+                        value={line.quantity}
+                        onChange={(e) => updateLine(n, { quantity: e.target.value })}
+                        required
+                        className="mt-2"
+                      />
+                    </div>
+                    {kind !== "adjustments" && (
+                      <div>
+                        <Label htmlFor={`entry-rate-${n}`}>
+                          {kind === "purchases" ? "Purchase cost per unit" : "Rate per unit"}
+                        </Label>
+                        <Input
+                          id={`entry-rate-${n}`}
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={line.rate}
+                          onChange={(e) => updateLine(n, { rate: e.target.value })}
+                          required
+                          className="mt-2"
+                        />
+                      </div>
+                    )}
                   </div>
-                )}
-              </div>
+                  {lines.length > 1 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setLines((all) => all.filter((_, i) => i !== n))}
+                    >
+                      <Trash2 className="size-3" /> Remove item {n + 1}
+                    </Button>
+                  )}
+                </fieldset>
+              ))}
+            {kind === "sales" && !editing && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setLines((all) => [...all, { item: "", quantity: "1", rate: "" }])}
+              >
+                <Plus className="size-3" /> Add another item to this bill
+              </Button>
             )}
             {kind === "purchases" && (
               <div>
@@ -535,9 +711,15 @@ export function EntriesPage({
                 />
               </div>
             )}
-            {kind === "payments" && (
+            {isMoneyOnly(kind) && (
               <div>
-                <Label htmlFor="entry-payment">Payment amount</Label>
+                <Label htmlFor="entry-payment">
+                  {kind === "payments"
+                    ? "Payment amount"
+                    : kind === "discounts"
+                      ? "Discount amount"
+                      : "Amount written off"}
+                </Label>
                 <Input
                   id="entry-payment"
                   type="number"
@@ -548,6 +730,11 @@ export function EntriesPage({
                   required
                   className="mt-2"
                 />
+                {kind !== "payments" && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Reduces what the customer owes{kind === "discounts" ? " and your profit" : ""}.
+                  </p>
+                )}
               </div>
             )}
             <div>
@@ -564,15 +751,21 @@ export function EntriesPage({
                 {kind === "adjustments" ? "Stock movement only" : "Entry total"}
               </p>
               <p className="mt-1 font-display text-2xl font-bold">{formatRupees(total)}</p>
-              {kind === "purchases" && Number(quantity) > 0 && (
+              {kind === "purchases" && Number(firstLine.quantity) > 0 && (
                 <p className="mt-2 text-xs text-muted-foreground">
                   Landed cost per unit:{" "}
-                  {formatRupees(Number(rate || 0) + Number(expense || 0) / Number(quantity))}
+                  {formatRupees(
+                    Number(firstLine.rate || 0) + Number(expense || 0) / Number(firstLine.quantity),
+                  )}
                 </p>
               )}
             </div>
             <Button type="submit" disabled={save.isPending}>
-              {save.isPending ? "Saving…" : "Save entry"}
+              {save.isPending
+                ? "Saving…"
+                : kind === "sales" && lines.length > 1
+                  ? `Save bill (${lines.length} items)`
+                  : "Save entry"}
             </Button>
           </form>
         </SheetContent>

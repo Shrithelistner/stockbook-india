@@ -14,7 +14,18 @@ export type AnalyticsEntry = {
   payment_amount: number;
   direction: string;
   created_at: string;
+  /** Business date of the entry (YYYY-MM-DD). Older data may not have it. */
+  entry_date?: string | null;
+  salesman_id?: string | null;
+  bill_no?: string | null;
 };
+
+/** The day an entry belongs to: its entry date, else the India date it was recorded. */
+export function entryDay(e: Pick<AnalyticsEntry, "entry_date" | "created_at">) {
+  return e.entry_date || istDate(e.created_at);
+}
+/** Sort key: business date, then the moment it was recorded. */
+const entryOrder = (e: AnalyticsEntry) => `${entryDay(e)}|${e.created_at}|${e.id}`;
 
 export type Grain = "day" | "month" | "quarter" | "year";
 
@@ -61,7 +72,9 @@ export function periodOf(date: string, grain: Grain): { key: string; label: stri
 
 export type ProfitLine = {
   entry_id: string;
-  kind: "sale" | "return";
+  kind: "sale" | "return" | "discount";
+  salesman_id: string | null;
+  bill: string;
   date: string;
   customer_id: string | null;
   item_id: string | null;
@@ -82,9 +95,7 @@ export function buildProfitLines(
   entries: ReadonlyArray<AnalyticsEntry>,
   saleUnitCost: ReadonlyMap<string, number>,
 ): ProfitLine[] {
-  const sorted = [...entries].sort(
-    (a, b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id),
-  );
+  const sorted = [...entries].sort((a, b) => entryOrder(a).localeCompare(entryOrder(b)));
   const byPair = new Map<string, { qty: number; cost: number }>();
   const byItem = new Map<string, { qty: number; cost: number }>();
   const add = (
@@ -111,7 +122,9 @@ export function buildProfitLines(
       lines.push({
         entry_id: e.id,
         kind: "sale",
-        date: istDate(e.created_at),
+        salesman_id: e.salesman_id ?? null,
+        bill: e.bill_no || e.id,
+        date: entryDay(e),
         customer_id: e.customer_id,
         item_id: e.item_id,
         quantity,
@@ -127,13 +140,30 @@ export function buildProfitLines(
       lines.push({
         entry_id: e.id,
         kind: "return",
-        date: istDate(e.created_at),
+        salesman_id: e.salesman_id ?? null,
+        bill: e.bill_no || e.id,
+        date: entryDay(e),
         customer_id: e.customer_id,
         item_id: e.item_id,
         quantity: -quantity,
         revenue: -Number(e.total_amount ?? 0),
         cost: -unit * quantity,
         estimated: !ref,
+      });
+    } else if (e.kind === "discounts" && e.customer_id) {
+      // Discount allowed: less money for goods already sold, so it comes straight off profit.
+      lines.push({
+        entry_id: e.id,
+        kind: "discount",
+        salesman_id: e.salesman_id ?? null,
+        bill: e.bill_no || e.id,
+        date: entryDay(e),
+        customer_id: e.customer_id,
+        item_id: null,
+        quantity: 0,
+        revenue: -Number(e.payment_amount),
+        cost: 0,
+        estimated: false,
       });
     }
   }
@@ -145,6 +175,7 @@ export type Summary = {
   label: string;
   sales: number;
   returns: number;
+  discounts: number;
   netSales: number;
   cost: number;
   profit: number;
@@ -159,7 +190,7 @@ export function summarise(
   lines: ReadonlyArray<ProfitLine>,
   group: (line: ProfitLine) => { key: string; label: string },
 ): Summary[] {
-  const rows = new Map<string, Summary & { customerSet: Set<string> }>();
+  const rows = new Map<string, Summary & { customerSet: Set<string>; billSet: Set<string> }>();
   for (const line of lines) {
     const g = group(line);
     let row = rows.get(g.key);
@@ -168,6 +199,7 @@ export function summarise(
         ...g,
         sales: 0,
         returns: 0,
+        discounts: 0,
         netSales: 0,
         cost: 0,
         profit: 0,
@@ -176,21 +208,24 @@ export function summarise(
         quantity: 0,
         customers: 0,
         customerSet: new Set(),
+        billSet: new Set(),
       };
       rows.set(g.key, row);
     }
     if (line.kind === "sale") {
       row.sales += line.revenue;
-      row.bills += 1;
+      row.billSet.add(line.bill);
       if (line.customer_id) row.customerSet.add(line.customer_id);
-    } else row.returns += -line.revenue;
+    } else if (line.kind === "return") row.returns += -line.revenue;
+    else row.discounts += -line.revenue;
     row.netSales += line.revenue;
     row.cost += line.cost;
     row.quantity += line.quantity;
   }
   return [...rows.values()]
-    .map(({ customerSet, ...row }) => ({
+    .map(({ customerSet, billSet, ...row }) => ({
       ...row,
+      bills: billSet.size,
       profit: row.netSales - row.cost,
       margin: row.netSales ? ((row.netSales - row.cost) / row.netSales) * 100 : 0,
       customers: customerSet.size,

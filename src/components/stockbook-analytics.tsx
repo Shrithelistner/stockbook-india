@@ -28,7 +28,7 @@ const pct = (n: number) => `${formatIndianNumber(Math.round(n * 10) / 10)}%`;
 import {
   buildProfitLines,
   financialYear,
-  istDate,
+  entryDay,
   periodOf,
   summarise,
   toCsv,
@@ -38,7 +38,7 @@ import {
 } from "@/lib/stockbook-analytics";
 import { downloadCsv, ownerDataQuery, type OwnerData } from "@/lib/stockbook-owner-data";
 
-type GroupBy = "customer" | "item" | "category" | "city" | "state";
+type GroupBy = "customer" | "item" | "category" | "city" | "state" | "salesman";
 const ALL = "all";
 const groupLabels: Record<GroupBy, string> = {
   customer: "Customer",
@@ -46,6 +46,7 @@ const groupLabels: Record<GroupBy, string> = {
   category: "Category",
   city: "City",
   state: "State",
+  salesman: "Salesman",
 };
 
 function FilterSelect({
@@ -109,6 +110,10 @@ function describe(data: OwnerData, line: ProfitLine) {
       key: customer?.state_id ?? "-",
       label: (customer && data.states.get(customer.state_id)) || "No state",
     },
+    salesman: {
+      key: line.salesman_id ?? "-",
+      label: (line.salesman_id && data.salesmen.get(line.salesman_id)) || "No salesman",
+    },
   };
 }
 
@@ -123,6 +128,7 @@ export function AnalyticsPage() {
     category: ALL,
     city: ALL,
     state: ALL,
+    salesman: ALL,
   });
 
   const data = owner.data;
@@ -155,6 +161,7 @@ export function AnalyticsPage() {
       ),
       city: list(data.cities),
       state: list(data.states),
+      salesman: list(data.salesmen),
     };
   }, [data]);
 
@@ -182,14 +189,19 @@ export function AnalyticsPage() {
     const purchased = new Map<string, number>();
     let collectedTotal = 0;
     let purchasedTotal = 0;
+    let badDebts = 0;
     for (const e of data.entries) {
-      const date = istDate(e.created_at);
+      const date = entryDay(e);
       if (!inYear(date)) continue;
       const key = periodOf(date, grain).key;
       if (e.kind === "payments" && e.direction === "in" && e.customer_id) {
         if (dimensionFiltered && !keptCustomers.has(e.customer_id)) continue;
         collected.set(key, (collected.get(key) ?? 0) + Number(e.payment_amount));
         collectedTotal += Number(e.payment_amount);
+      }
+      if (e.kind === "write_offs" && e.customer_id) {
+        if (!dimensionFiltered || keptCustomers.has(e.customer_id))
+          badDebts += Number(e.payment_amount);
       }
       if (e.kind === "purchases" && !dimensionFiltered) {
         purchased.set(key, (purchased.get(key) ?? 0) + Number(e.total_amount ?? 0));
@@ -205,6 +217,9 @@ export function AnalyticsPage() {
         purchasedTotal += amount;
       }
     const estimated = kept.filter((l) => l.estimated).length;
+    const bySalesman = summarise(kept, (l) => describe(data, l).salesman).sort(
+      (a, b) => b.netSales - a.netSales,
+    );
     return {
       periods,
       groups,
@@ -213,7 +228,9 @@ export function AnalyticsPage() {
       purchased,
       collectedTotal,
       purchasedTotal,
+      badDebts,
       estimated,
+      bySalesman,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, lines, fy, grain, groupBy, filters]);
@@ -260,6 +277,7 @@ export function AnalyticsPage() {
           p.label,
           p.sales,
           p.returns,
+          p.discounts,
           p.netSales,
           p.cost,
           p.profit,
@@ -267,6 +285,33 @@ export function AnalyticsPage() {
           p.bills,
           view!.collected.get(p.key) ?? 0,
           dimensionFiltered ? "" : (view!.purchased.get(p.key) ?? 0),
+        ]),
+      ),
+    );
+  }
+  function exportSalesmen() {
+    downloadCsv(
+      `stockbook-salesmen-${yearLabel}.csv`,
+      toCsv(
+        [
+          "Salesman",
+          "Net sales",
+          "Bills",
+          "Average bill",
+          "Profit",
+          "Discounts",
+          "Returns",
+          "Customers",
+        ],
+        view!.bySalesman.map((g) => [
+          g.label,
+          g.netSales,
+          g.bills,
+          g.bills ? g.sales / g.bills : 0,
+          g.profit,
+          g.discounts,
+          g.returns,
+          g.customers,
         ]),
       ),
     );
@@ -310,7 +355,7 @@ export function AnalyticsPage() {
         </p>
       </header>
 
-      <div className="grid grid-cols-2 gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-4 lg:grid-cols-7">
+      <div className="grid grid-cols-2 gap-3 rounded-2xl border bg-card p-4 sm:grid-cols-4 lg:grid-cols-8">
         <FilterSelect
           label="Financial year"
           value={fy}
@@ -347,13 +392,17 @@ export function AnalyticsPage() {
         <Tile
           label="Net sales"
           value={formatRupees(t?.netSales ?? 0)}
-          note={`${formatIndianNumber(t?.bills ?? 0)} sales · returns ${formatRupees(t?.returns ?? 0)}`}
+          note={`${formatIndianNumber(t?.bills ?? 0)} bills · returns ${formatRupees(t?.returns ?? 0)} · discounts ${formatRupees(t?.discounts ?? 0)}`}
         />
         <Tile label="Cost of goods sold" value={formatRupees(t?.cost ?? 0)} />
         <Tile
           label="Profit"
           value={formatRupees(t?.profit ?? 0)}
-          note={`${pct(t?.margin ?? 0)} margin`}
+          note={
+            view.badDebts
+              ? `${pct(t?.margin ?? 0)} margin · ${formatRupees((t?.profit ?? 0) - view.badDebts)} after ${formatRupees(view.badDebts)} bad debts`
+              : `${pct(t?.margin ?? 0)} margin · no bad debts`
+          }
         />
         <Tile
           label="Money collected"
@@ -493,9 +542,45 @@ export function AnalyticsPage() {
         />
       </section>
 
+      <section className="rounded-2xl border bg-card p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-semibold">Salesman comparison</h2>
+            <p className="text-xs text-muted-foreground">
+              Payments are not linked to a salesman, so money collected is not split here.
+            </p>
+          </div>
+          <Button variant="outline" size="sm" onClick={exportSalesmen}>
+            <Download className="size-3" /> CSV
+          </Button>
+        </div>
+        <ReportTable
+          head={[
+            "Salesman",
+            "Net sales",
+            "Bills",
+            "Average bill",
+            "Profit",
+            "Discounts",
+            "Returns",
+            "Customers",
+          ]}
+          rows={view.bySalesman.map((g) => [
+            g.label,
+            formatRupees(g.netSales),
+            formatIndianNumber(g.bills),
+            formatRupees(g.bills ? g.sales / g.bills : 0),
+            formatRupees(g.profit),
+            formatRupees(g.discounts),
+            formatRupees(g.returns),
+            formatIndianNumber(g.customers),
+          ])}
+        />
+      </section>
+
       <p className="text-xs text-muted-foreground">
-        Not here yet, because sales don't store them: salesman comparison, discounts and bad debts,
-        and sale dates other than the day of entry. These need a database update in Lovable.
+        Entries count on their bill date. Discounts allowed come off profit; bad debt write-offs are
+        shown separately. Sales entered before 22 Dec 2026 have no salesman unless you edit them.
       </p>
     </div>
   );

@@ -27,6 +27,8 @@ const permissionLabels = {
   payments: "Enter payments",
   returns: "Enter returns",
   adjustments: "Enter adjustments",
+  discounts: "Enter discounts allowed",
+  write_offs: "Enter bad debt write-offs",
   edit_own: "Edit own entries within 24 hours",
   delete_own: "Delete own entries within 24 hours",
 };

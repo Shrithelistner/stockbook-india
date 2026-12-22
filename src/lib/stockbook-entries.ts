@@ -1,5 +1,30 @@
-export const entryKinds = ["sales", "purchases", "payments", "returns", "adjustments"] as const;
+export const entryKinds = [
+  "sales",
+  "purchases",
+  "payments",
+  "returns",
+  "adjustments",
+  "discounts",
+  "write_offs",
+] as const;
 export type EntryKind = (typeof entryKinds)[number];
+
+export const entryKindLabels: Record<EntryKind, string> = {
+  sales: "Sale",
+  purchases: "Purchase",
+  payments: "Payment",
+  returns: "Return",
+  adjustments: "Stock adjustment",
+  discounts: "Discount allowed",
+  write_offs: "Bad debt write-off",
+};
+
+/** Entries that move money only (amount in payment_amount, no item). */
+export const moneyOnlyKinds: ReadonlyArray<EntryKind> = ["payments", "discounts", "write_offs"];
+export const isMoneyOnly = (kind: EntryKind) => moneyOnlyKinds.includes(kind);
+/** Entries that may carry a salesman (database rule). */
+export const salesmanKinds: ReadonlyArray<EntryKind> = ["sales", "returns", "discounts"];
+
 export function entryTotal(
   kind: EntryKind,
   quantity: number,
@@ -7,12 +32,24 @@ export function entryTotal(
   expense: number,
   payment: number,
 ) {
-  return kind === "payments"
+  return isMoneyOnly(kind)
     ? payment
     : kind === "adjustments"
       ? 0
       : quantity * rate + (kind === "purchases" ? expense : 0);
 }
+
+/** Amount an entry moves: total_amount for stock entries, payment_amount for discounts and write-offs. */
+export function entryAmount(row: {
+  kind: string;
+  total_amount: number | null;
+  payment_amount: number;
+}) {
+  return row.kind === "discounts" || row.kind === "write_offs"
+    ? Number(row.payment_amount)
+    : Number(row.total_amount ?? 0);
+}
+
 export function canChangeEntry(
   userId: string,
   creatorId: string,
@@ -23,4 +60,37 @@ export function canChangeEntry(
 ) {
   const age = now - Date.parse(createdAt);
   return enabled && permitted && userId === creatorId && age >= 0 && age < 86400000;
+}
+
+/** Today's date in India (YYYY-MM-DD), whatever the device's time zone. */
+export function indiaToday(now = Date.now()) {
+  return new Date(now + 330 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+/** A readable bill number for a bill with several items, e.g. S-221226-4821. */
+export function newBillNumber(date: string, random = Math.random()) {
+  const [y, m, d] = date.split("-");
+  return `S-${d}${m}${y!.slice(2)}-${String(Math.floor(random * 9000) + 1000)}`;
+}
+
+export type BillLine = { item: string; quantity: string; rate: string };
+
+/** Checks bill lines and returns them as numbers, or an error message in plain words. */
+export function readBillLines(lines: ReadonlyArray<BillLine>) {
+  const out: { item_id: string; quantity: number; rate: number }[] = [];
+  for (const [n, line] of lines.entries()) {
+    const quantity = Number(line.quantity);
+    const rate = Number(line.rate || 0);
+    if (!line.item) return { error: `Choose the item on line ${n + 1}.` };
+    if (!(quantity > 0)) return { error: `Enter a quantity above 0 on line ${n + 1}.` };
+    if (!(rate >= 0)) return { error: `Enter a rate on line ${n + 1}.` };
+    out.push({ item_id: line.item, quantity, rate });
+  }
+  if (!out.length) return { error: "Add at least one item." };
+  return { lines: out };
+}
+
+/** Removes characters that would break a PostgREST or() filter. */
+export function cleanSearch(q: string) {
+  return q.replace(/[%,()*\\]/g, " ").trim();
 }

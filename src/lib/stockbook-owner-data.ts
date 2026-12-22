@@ -9,13 +9,13 @@ import type { AnalyticsEntry } from "@/lib/stockbook-analytics";
 export type OwnerData = Awaited<ReturnType<typeof loadOwnerData>>;
 
 export async function loadOwnerData() {
-  const [entries, snapshots, customers, items, cities, states, purchases, purchaseLines] =
+  const [entries, snapshots, customers, items, cities, states, purchases, purchaseLines, salesmen] =
     await Promise.all([
       fetchAllRows<AnalyticsEntry & { rate: number; notes: string }>((from, to) =>
         supabase
           .from("trading_entries")
           .select(
-            "id,kind,item_id,customer_id,supplier_id,quantity,rate,total_amount,payment_amount,direction,created_at,notes",
+            "id,kind,item_id,customer_id,supplier_id,quantity,rate,total_amount,payment_amount,direction,created_at,notes,entry_date,salesman_id,bill_no",
           )
           .is("deleted_at", null)
           .order("id")
@@ -78,6 +78,9 @@ export async function loadOwnerData() {
           .order("id")
           .range(from, to),
       ),
+      fetchAllRows<{ id: string; name: string }>((from, to) =>
+        supabase.from("salesmen").select("id,name").order("id").range(from, to),
+      ),
     ]);
   return {
     entries,
@@ -86,6 +89,7 @@ export async function loadOwnerData() {
     items: new Map(items.map((i) => [i.id, i])),
     cities: new Map(cities.map((c) => [c.id, c.name])),
     states: new Map(states.map((s) => [s.id, s.name])),
+    salesmen: new Map(salesmen.map((m) => [m.id, m.name])),
     purchases,
     purchaseLines,
   };
