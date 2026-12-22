@@ -1209,6 +1209,16 @@ export type Database = {
         }
         Returns: string
       }
+      stockbook_purchase_stats: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          invoice_total: number
+          landed_total: number
+          overdue_count: number
+          paid_total: number
+          pending_total: number
+        }[]
+      }
       stockbook_save_item: {
         Args: { p_cost: number; p_id: string; p_item: Json }
         Returns: string
