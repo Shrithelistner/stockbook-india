@@ -873,6 +873,8 @@ export type Database = {
       trading_entries: {
         Row: {
           bill_no: string | null
+          bilty_no: string
+          charge_type: string | null
           created_at: string
           created_by: string
           customer_id: string | null
@@ -894,12 +896,15 @@ export type Database = {
           salesman_id: string | null
           supplier_id: string | null
           total_amount: number | null
+          transport_name: string
           updated_at: string
           with_gst: boolean
         }
         ComputedFields: never
         Insert: {
           bill_no?: string | null
+          bilty_no?: string
+          charge_type?: string | null
           created_at?: string
           created_by?: string
           customer_id?: string | null
@@ -921,11 +926,14 @@ export type Database = {
           salesman_id?: string | null
           supplier_id?: string | null
           total_amount?: never
+          transport_name?: string
           updated_at?: string
           with_gst?: boolean
         }
         Update: {
           bill_no?: string | null
+          bilty_no?: string
+          charge_type?: string | null
           created_at?: string
           created_by?: string
           customer_id?: string | null
@@ -947,6 +955,7 @@ export type Database = {
           salesman_id?: string | null
           supplier_id?: string | null
           total_amount?: never
+          transport_name?: string
           updated_at?: string
           with_gst?: boolean
         }
