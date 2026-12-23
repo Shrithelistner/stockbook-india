@@ -880,7 +880,7 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
                 {list.data.rows.map((record) => (
                   <TableRow
                     key={record.id}
-                    className="group cursor-pointer"
+                    className={`group cursor-pointer ${entity === "items" && record["is_low_stock"] === true ? "bg-gold-soft/40 hover:bg-gold-soft/60" : ""}`}
                     tabIndex={0}
                     aria-label={`Open ${record.name}`}
                     onClick={() => openRecord(record)}

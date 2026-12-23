@@ -855,12 +855,14 @@ export type Database = {
       }
       trading_entries: {
         Row: {
+          bill_no: string | null
           created_at: string
           created_by: string
           customer_id: string | null
           deleted_at: string | null
           deleted_by: string | null
           direction: string
+          entry_date: string
           id: string
           item_id: string | null
           kind: string
@@ -870,18 +872,21 @@ export type Database = {
           payment_amount: number
           quantity: number
           rate: number
+          salesman_id: string | null
           supplier_id: string | null
           total_amount: number | null
           updated_at: string
         }
         ComputedFields: never
         Insert: {
+          bill_no?: string | null
           created_at?: string
           created_by?: string
           customer_id?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
           direction?: string
+          entry_date?: string
           id?: string
           item_id?: string | null
           kind: string
@@ -891,17 +896,20 @@ export type Database = {
           payment_amount?: number
           quantity?: number
           rate?: number
+          salesman_id?: string | null
           supplier_id?: string | null
           total_amount?: never
           updated_at?: string
         }
         Update: {
+          bill_no?: string | null
           created_at?: string
           created_by?: string
           customer_id?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
           direction?: string
+          entry_date?: string
           id?: string
           item_id?: string | null
           kind?: string
@@ -911,6 +919,7 @@ export type Database = {
           payment_amount?: number
           quantity?: number
           rate?: number
+          salesman_id?: string | null
           supplier_id?: string | null
           total_amount?: never
           updated_at?: string
@@ -935,6 +944,13 @@ export type Database = {
             columns: ["item_id"]
             isOneToOne: false
             referencedRelation: "items_catalogue"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trading_entries_salesman_id_fkey"
+            columns: ["salesman_id"]
+            isOneToOne: false
+            referencedRelation: "salesmen"
             referencedColumns: ["id"]
           },
           {
@@ -1125,6 +1141,21 @@ export type Database = {
           outstanding: number
         }[]
       }
+      stockbook_customer_salesman: {
+        Args: { p_customer: string }
+        Returns: string
+      }
+      stockbook_entry_names: {
+        Args: { p_ids: string[] }
+        Returns: {
+          customer_name: string
+          id: string
+          item_name: string
+          item_unit: string
+          salesman_name: string
+          supplier_name: string
+        }[]
+      }
       stockbook_entry_window: {
         Args: {
           p_actor: string
@@ -1148,6 +1179,20 @@ export type Database = {
           p_item: string
           p_owner: string
           p_until?: string
+        }
+        Returns: {
+          average_cost: number
+          current_stock: number
+          stock_value: number
+        }[]
+      }
+      stockbook_inventory_replay_at: {
+        Args: {
+          p_exclude?: string
+          p_item: string
+          p_owner: string
+          p_until_at?: string
+          p_until_date?: string
         }
         Returns: {
           average_cost: number
@@ -1208,6 +1253,23 @@ export type Database = {
           p_notes: string
         }
         Returns: string
+      }
+      stockbook_purchase_stats: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          invoice_total: number
+          landed_total: number
+          overdue_count: number
+          paid_total: number
+          pending_total: number
+        }[]
+      }
+      stockbook_salesman_names: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          name: string
+        }[]
       }
       stockbook_save_item: {
         Args: { p_cost: number; p_id: string; p_item: Json }
