@@ -291,6 +291,7 @@ export function CompanySettingsPage() {
       phone: String(form.get("phone")),
       email: String(form.get("email")),
       financial_year_start: currentYear,
+      state_id: initial?.state_id ?? null,
     });
   }
   return (
