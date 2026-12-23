@@ -95,3 +95,36 @@ export function whatsappLink(phone: string, message: string) {
   const number = whatsappNumber(phone);
   return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
 }
+
+/**
+ * Statement for a date range: balance brought forward, the lines in the range, and totals.
+ * Dates are YYYY-MM-DD and both ends are included.
+ */
+export function statementForPeriod(lines: ReadonlyArray<StatementLine>, from: string, to: string) {
+  const before = lines.filter((l) => l.date < from);
+  const inRange = lines.filter((l) => l.date >= from && l.date <= to);
+  const opening = before.at(-1)?.balance ?? 0;
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const billed = r2(inRange.reduce((s, l) => s + l.debit, 0));
+  const received = r2(inRange.reduce((s, l) => s + l.credit, 0));
+  return { opening, lines: inRange, billed, received, closing: r2(opening + billed - received) };
+}
+
+/** Short WhatsApp summary for a period: opening, bills, payments and closing balance. */
+export function periodMessage(
+  customer: string,
+  company: string,
+  fromLabel: string,
+  toLabel: string,
+  p: ReturnType<typeof statementForPeriod>,
+) {
+  const from = company ? ` with ${company}` : "";
+  return [
+    `Namaste ${customer}, your account${from} from ${fromLabel} to ${toLabel}:`,
+    `Opening balance: ${formatRupees(p.opening)}`,
+    `Bills: ${formatRupees(p.billed)}`,
+    `Payments, returns and discounts: ${formatRupees(p.received)}`,
+    `Balance due on ${toLabel}: ${formatRupees(p.closing)}`,
+    "Detailed statement attached. Thank you.",
+  ].join("\n");
+}

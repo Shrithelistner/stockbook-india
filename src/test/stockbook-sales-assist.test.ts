@@ -119,3 +119,25 @@ describe("customer statement", () => {
     expect(balanceMessage("Shah", "Shree Traders", 1250, "22 Dec 2026")).toContain("₹1,250");
   });
 });
+
+import { periodMessage, statementForPeriod } from "@/lib/stockbook-statement";
+
+describe("statement for a date range", () => {
+  const lines = customerStatement(entries, "c1", () => "Maala");
+  it("brings forward the balance and totals the period", () => {
+    const p = statementForPeriod(lines, "2026-10-15", "2026-11-30");
+    // Before 15 Oct: two sales on 1 Oct = 720. In range: sale 360 (1 Nov), return 120 (2 Nov), payment 700 (5 Nov)
+    expect(p.opening).toBe(720);
+    expect(p.lines.map((l) => l.date)).toEqual(["2026-11-01", "2026-11-02", "2026-11-05"]);
+    expect(p.billed).toBe(360);
+    expect(p.received).toBe(820);
+    expect(p.closing).toBe(260);
+    expect(p.closing).toBe(lines.at(-1)!.balance);
+  });
+  it("writes a WhatsApp summary", () => {
+    const p = statementForPeriod(lines, "2026-10-15", "2026-11-30");
+    expect(periodMessage("Shah", "Shree Traders", "15 Oct 2026", "30 Nov 2026", p)).toContain(
+      "Balance due on 30 Nov 2026: ₹260",
+    );
+  });
+});

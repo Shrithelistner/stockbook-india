@@ -22,7 +22,7 @@ import { ownerDataQuery } from "@/lib/stockbook-owner-data";
 import { supabase } from "@/integrations/supabase/client";
 import { useStockbookAuth } from "@/hooks/use-stockbook-auth";
 import { formatIndianNumber, formatRupees } from "@/lib/stockbook";
-import { istDate, periodOf } from "@/lib/stockbook-analytics";
+import { financialYear, istDate, periodOf } from "@/lib/stockbook-analytics";
 import { loadPreferences, updatePreferences } from "@/lib/stockbook-preferences";
 import {
   asSalesAssistSettings,
@@ -34,6 +34,8 @@ import {
 } from "@/lib/stockbook-sales-assist";
 import {
   balanceMessage,
+  periodMessage,
+  statementForPeriod,
   customerStatement,
   whatsappLink,
   whatsappNumber,
@@ -433,6 +435,17 @@ function CustomerPanel({
   const [tag, setTag] = useState("");
   const [rating, setRating] = useState(0);
   const balance = statement.at(-1)?.balance ?? 0;
+  // Statement period: this financial year so far, unless changed.
+  const [from, setFrom] = useState(`${financialYear(today()).start}-04-01`);
+  const [to, setTo] = useState(today());
+  const period = statementForPeriod(statement, from, to);
+  const periodText = periodMessage(
+    row.customer.name,
+    companyName,
+    niceDate(from),
+    niceDate(to),
+    period,
+  );
   const message = balanceMessage(
     row.customer.name,
     companyName,
@@ -481,13 +494,6 @@ function CustomerPanel({
                 <MessageCircle className="size-3" /> WhatsApp balance
               </Button>
             )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => printStatement(row.customer.name, companyName, statement)}
-            >
-              <Printer className="size-3" /> Statement PDF
-            </Button>
           </div>
         </div>
         {!canWhatsapp && (
@@ -495,9 +501,89 @@ function CustomerPanel({
             Add a 10-digit mobile number to this customer to use WhatsApp.
           </p>
         )}
+      </section>
+
+      <section className="space-y-3 rounded-xl border p-4">
+        <h3 className="font-semibold">Statement for a period</h3>
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="space-y-1">
+            <Label htmlFor="statement-from" className="text-xs">
+              From
+            </Label>
+            <Input
+              id="statement-from"
+              type="date"
+              value={from}
+              max={to}
+              onChange={(e) => setFrom(e.target.value)}
+              className="w-40"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label htmlFor="statement-to" className="text-xs">
+              To
+            </Label>
+            <Input
+              id="statement-to"
+              type="date"
+              value={to}
+              min={from}
+              max={today()}
+              onChange={(e) => setTo(e.target.value)}
+              className="w-40"
+            />
+          </div>
+        </div>
+        <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
+          <div>
+            <dt className="text-xs text-muted-foreground">Opening balance</dt>
+            <dd className="font-medium tabular-nums">{formatRupees(period.opening)}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">Bills</dt>
+            <dd className="font-medium tabular-nums">{formatRupees(period.billed)}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">Paid / returned / discount</dt>
+            <dd className="font-medium tabular-nums">{formatRupees(period.received)}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-muted-foreground">Closing balance</dt>
+            <dd className="font-semibold tabular-nums">{formatRupees(period.closing)}</dd>
+          </div>
+        </dl>
         <p className="text-xs text-muted-foreground">
-          WhatsApp opens with the message ready; you check it and tap send. To attach the statement,
-          save it as PDF first and attach it in WhatsApp.
+          {period.lines.length} entr{period.lines.length === 1 ? "y" : "ies"} in this period: every
+          item bought (quantity and rate), payment, return, discount, hamali and freight.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            onClick={() =>
+              printStatement(row.customer.name, companyName, period, niceDate(from), niceDate(to))
+            }
+          >
+            <Printer className="size-3" /> Statement PDF
+          </Button>
+          {canWhatsapp ? (
+            <Button asChild size="sm" variant="outline">
+              <a
+                href={whatsappLink(row.customer.phone, periodText)}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <MessageCircle className="size-3" /> WhatsApp summary
+              </a>
+            </Button>
+          ) : (
+            <Button size="sm" variant="outline" disabled>
+              <MessageCircle className="size-3" /> WhatsApp summary
+            </Button>
+          )}
+        </div>
+        <p className="text-xs text-muted-foreground">
+          To send the full statement: tap Statement PDF, choose &quot;Save as PDF&quot;, then attach
+          that file in WhatsApp after sending the summary.
         </p>
       </section>
 
@@ -669,27 +755,35 @@ function CustomerPanel({
 function printStatement(
   customer: string,
   company: string,
-  lines: ReturnType<typeof customerStatement>,
+  period: ReturnType<typeof statementForPeriod>,
+  fromLabel: string,
+  toLabel: string,
 ) {
-  const esc = (s: string) =>
-    s.replace(
+  const esc = (x: string) =>
+    x.replace(
       /[&<>"]/g,
       (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c] ?? c,
     );
   const money = (n: number) => (n ? formatRupees(n) : "");
-  const body = lines
+  const body = period.lines
     .map(
       (l) =>
         `<tr><td>${esc(niceDate(l.date))}</td><td>${esc(l.description)}</td><td class=n>${money(l.debit)}</td><td class=n>${money(l.credit)}</td><td class=n>${formatRupees(l.balance)}</td></tr>`,
     )
     .join("");
-  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Statement - ${esc(customer)}</title>
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Statement - ${esc(customer)} - ${esc(fromLabel)} to ${esc(toLabel)}</title>
 <style>body{font-family:system-ui,sans-serif;margin:32px;color:#111}h1{font-size:20px;margin:0}p{margin:4px 0 16px;color:#555}
 table{width:100%;border-collapse:collapse;font-size:12px}th,td{border-bottom:1px solid #ddd;padding:6px;text-align:left}.n{text-align:right;font-variant-numeric:tabular-nums}
-tfoot td{font-weight:700;border-top:2px solid #111}</style></head><body>
-<h1>${esc(company || "Statement of account")}</h1><p>Customer: <b>${esc(customer)}</b> · ${esc(niceDate(today()))}</p>
+.open td{font-style:italic;color:#444}tfoot td{font-weight:700;border-top:2px solid #111}
+.sum{display:flex;gap:24px;margin:0 0 14px;font-size:12px}.sum b{display:block;font-size:14px}</style></head><body>
+<h1>${esc(company || "Statement of account")}</h1>
+<p>Statement for <b>${esc(customer)}</b> · ${esc(fromLabel)} to ${esc(toLabel)}</p>
+<div class=sum><div>Opening balance<b>${formatRupees(period.opening)}</b></div><div>Bills<b>${formatRupees(period.billed)}</b></div>
+<div>Payments, returns, discounts<b>${formatRupees(period.received)}</b></div><div>Closing balance<b>${formatRupees(period.closing)}</b></div></div>
 <table><thead><tr><th>Date</th><th>Details</th><th class=n>Debit</th><th class=n>Credit</th><th class=n>Balance</th></tr></thead>
-<tbody>${body}</tbody><tfoot><tr><td colspan=4>Balance due</td><td class=n>${formatRupees(lines.at(-1)?.balance ?? 0)}</td></tr></tfoot></table>
+<tbody><tr class=open><td>${esc(fromLabel)}</td><td>Opening balance (brought forward)</td><td></td><td></td><td class=n>${formatRupees(period.opening)}</td></tr>${body}</tbody>
+<tfoot><tr><td colspan=2>Totals for the period</td><td class=n>${formatRupees(period.billed)}</td><td class=n>${formatRupees(period.received)}</td><td></td></tr>
+<tr><td colspan=4>Balance due on ${esc(toLabel)}</td><td class=n>${formatRupees(period.closing)}</td></tr></tfoot></table>
 <script>window.onload=()=>window.print()</script></body></html>`;
   const w = window.open("", "_blank");
   if (!w) {
