@@ -120,6 +120,13 @@
       "when": 1798003765129,
       "tag": "0016_gst_invoices",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798005677995,
+      "tag": "0017_sales_transport_hamali",
+      "breakpoints": true
     }
   ]
 }
