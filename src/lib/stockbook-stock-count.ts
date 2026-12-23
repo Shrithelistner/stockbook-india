@@ -13,7 +13,10 @@ export type CountReason = (typeof countReasons)[number];
 const PREFIX = "Stock count: ";
 
 export type CountRow = { id: string; name: string; unit: string; system: number };
-export type CountInput = { counted: string; reason: CountReason; note: string };
+/** reason is left empty until chosen; then a shortage defaults to Breakage and extra stock to Found extra. */
+export type CountInput = { counted: string; reason?: CountReason | undefined; note: string };
+
+export const defaultReason = (diff: number): CountReason => (diff > 0 ? "Found extra" : "Breakage");
 
 /** Adjustment entries for every item whose count differs from the app's stock. */
 export function countAdjustments(
@@ -37,7 +40,7 @@ export function countAdjustments(
       item_id: row.id,
       quantity: Math.abs(diff),
       direction: diff > 0 ? "in" : "out",
-      notes: `${PREFIX}${input.reason}${input.note.trim() ? ` – ${input.note.trim()}` : ""}`,
+      notes: `${PREFIX}${input.reason ?? defaultReason(diff)}${input.note.trim() ? ` – ${input.note.trim()}` : ""}`,
     });
   }
   return out;

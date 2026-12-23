@@ -10,9 +10,9 @@ describe("stock count", () => {
   ];
   it("records only the differences, with the reason", () => {
     const out = countAdjustments(rows, {
-      a: { counted: "37", reason: "Breakage", note: "" },
+      a: { counted: "37", note: "" },
       b: { counted: "10", reason: "Other", note: "" },
-      c: { counted: "6", reason: "Found extra", note: "behind shelf" },
+      c: { counted: "6", note: "behind shelf" },
       d: { counted: "", reason: "Other", note: "" },
     });
     expect(out).toEqual([

@@ -24,6 +24,7 @@ import { fetchAllRows } from "@/lib/stockbook-fetch-all";
 import {
   countAdjustments,
   countReasons,
+  defaultReason,
   lossesByReason,
   type CountInput,
   type CountReason,
@@ -128,7 +129,7 @@ export function StockCountPage() {
   );
   const setInput = (id: string, patch: Partial<CountInput>) =>
     setInputs((all) => {
-      const current = all[id] ?? { counted: "", reason: "Breakage" as CountReason, note: "" };
+      const current: CountInput = all[id] ?? { counted: "", note: "" };
       return { ...all, [id]: { ...current, ...patch } };
     });
 
@@ -217,7 +218,7 @@ export function StockCountPage() {
                     {diff !== null && diff !== 0 && (
                       <div className="flex flex-wrap gap-2">
                         <Select
-                          value={input?.reason ?? "Breakage"}
+                          value={input?.reason ?? defaultReason(diff)}
                           onValueChange={(v) => setInput(r.id, { reason: v as CountReason })}
                         >
                           <SelectTrigger
