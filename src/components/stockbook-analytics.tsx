@@ -28,6 +28,7 @@ const pct = (n: number) => `${formatIndianNumber(Math.round(n * 10) / 10)}%`;
 import {
   buildProfitLines,
   financialYear,
+  gstSummary,
   entryDay,
   periodOf,
   summarise,
@@ -217,6 +218,12 @@ export function AnalyticsPage() {
         purchasedTotal += amount;
       }
     const estimated = kept.filter((l) => l.estimated).length;
+    const gst = gstSummary(
+      data.entries.filter((e) => inYear(entryDay(e))),
+      (id) => data.customers.get(id)?.state_id,
+      data.companyStateId,
+      grain,
+    );
     const bySalesman = summarise(kept, (l) => describe(data, l).salesman).sort(
       (a, b) => b.netSales - a.netSales,
     );
@@ -231,6 +238,7 @@ export function AnalyticsPage() {
       badDebts,
       estimated,
       bySalesman,
+      gst,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, lines, fy, grain, groupBy, filters]);
@@ -286,6 +294,15 @@ export function AnalyticsPage() {
           view!.collected.get(p.key) ?? 0,
           dimensionFiltered ? "" : (view!.purchased.get(p.key) ?? 0),
         ]),
+      ),
+    );
+  }
+  function exportGst() {
+    downloadCsv(
+      `stockbook-gst-by-${grain}-${yearLabel}.csv`,
+      toCsv(
+        ["Period", "Taxable value", "CGST", "SGST", "IGST", "Total GST"],
+        view!.gst.map((g) => [g.label, g.taxable, g.cgst, g.sgst, g.igst, g.tax]),
       ),
     );
   }
@@ -541,6 +558,38 @@ export function AnalyticsPage() {
           ])}
         />
       </section>
+
+      {view.gst.length > 0 && (
+        <section className="rounded-2xl border bg-card p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-semibold">GST collected on sales</h2>
+              <p className="text-xs text-muted-foreground">
+                From GST bills, less returns. Not part of profit. Check with your accountant before
+                filing.
+                {!data?.companyStateId &&
+                  " Set your GST state in Settings to split CGST/SGST and IGST correctly."}
+              </p>
+            </div>
+            <Button variant="outline" size="sm" onClick={exportGst}>
+              <Download className="size-3" /> CSV
+            </Button>
+          </div>
+          <ReportTable
+            head={["Period", "Taxable value", "CGST", "SGST", "IGST", "Total GST"]}
+            rows={[...view.gst]
+              .reverse()
+              .map((g) => [
+                g.label,
+                formatExact(g.taxable),
+                formatExact(g.cgst),
+                formatExact(g.sgst),
+                formatExact(g.igst),
+                formatExact(g.tax),
+              ])}
+          />
+        </section>
+      )}
 
       <section className="rounded-2xl border bg-card p-4">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

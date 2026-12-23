@@ -1,4 +1,4 @@
-import { entryDay, type AnalyticsEntry } from "@/lib/stockbook-analytics";
+import { billedAmount, entryDay, type AnalyticsEntry } from "@/lib/stockbook-analytics";
 import { formatIndianNumber, formatRupees } from "@/lib/stockbook";
 
 export type StatementLine = {
@@ -29,15 +29,18 @@ export function customerStatement(
     );
   let balance = 0;
   return rows.map((e) => {
-    const qty = `${formatIndianNumber(Number(e.quantity))} × ${formatRupees(Number(e.rate))}`;
+    const gst = Number(e.gst_amount ?? 0)
+      ? ` + GST ${formatIndianNumber(Number(e.gst_rate ?? 0))}%`
+      : "";
+    const qty = `${formatIndianNumber(Number(e.quantity))} × ${formatRupees(Number(e.rate))}${gst}`;
     let debit = 0;
     let credit = 0;
     let description = "";
     if (e.kind === "sales") {
-      debit = Number(e.total_amount ?? 0);
+      debit = billedAmount(e);
       description = `Sale: ${itemName(e.item_id)} ${qty}${e.bill_no ? ` (bill ${e.bill_no})` : ""}`;
     } else if (e.kind === "returns") {
-      credit = Number(e.total_amount ?? 0);
+      credit = billedAmount(e);
       description = `Return: ${itemName(e.item_id)} ${qty}`;
     } else if (e.kind === "discounts") {
       credit = Number(e.payment_amount);

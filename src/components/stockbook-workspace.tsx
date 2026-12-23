@@ -138,6 +138,8 @@ const fieldLabels: Record<string, string> = {
   opening_cost: "Opening cost per unit",
   opening_stock: "Opening stock",
   low_stock_alert: "Low-stock alert",
+  hsn_code: "HSN code (optional)",
+  gst_rate: "GST rate",
   state_id: "State",
   city_id: "City",
   gstin: "GSTIN (optional)",
@@ -218,6 +220,9 @@ function payloadFor(entity: StockbookEntity, values: FormValues): Record<string,
       opening_stock: asNumber(values["opening_stock"]),
       low_stock_alert: asNumber(values["low_stock_alert"]),
       is_active: values["is_active"] === true,
+      // Sent only once loaded, so saving before they load never wipes the saved HSN or GST rate.
+      ...(values["hsn_code"] !== undefined ? { hsn_code: asText(values["hsn_code"]).trim() } : {}),
+      ...(values["gst_rate"] !== undefined ? { gst_rate: asNumber(values["gst_rate"]) } : {}),
     };
   const common = { name, phone: asText(values["phone"]).trim() };
   if (entity === "customers")
@@ -527,8 +532,22 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
   function startCreate() {
     setSelected(null);
     setEditing(true);
-    setForm(defaultsFor(entity));
+    setForm(
+      entity === "items"
+        ? { ...defaultsFor(entity), hsn_code: "", gst_rate: "0" }
+        : defaultsFor(entity),
+    );
     setDrawerOpen(true);
+  }
+
+  // The item list doesn't carry HSN and GST rate, so read them from the item itself.
+  async function loadItemTax(id: string) {
+    if (entity !== "items") return;
+    const r = await database.from("items").select("hsn_code,gst_rate").eq("id", id).maybeSingle();
+    if (!r.error && r.data) {
+      const tax = r.data;
+      setForm((f) => ({ ...f, hsn_code: tax.hsn_code, gst_rate: String(tax.gst_rate) }));
+    }
   }
 
   function openRecord(record: EntityRecord) {
@@ -542,6 +561,7 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
     if (!selected) return;
     setForm(defaultsFor(entity, selected));
     setEditing(true);
+    void loadItemTax(selected.id);
   }
 
   function submitRecord(event: FormEvent<HTMLFormElement>) {
@@ -1491,6 +1511,26 @@ function renderEntityForm(
             step: "0.001",
             placeholder: "0",
           })}
+          {textField("hsn_code", { placeholder: "e.g. 7117", maxLength: 8, required: false })}
+          <div className="space-y-2">
+            <Label htmlFor="record-gst_rate">{fieldLabels["gst_rate"]}</Label>
+            <Select
+              value={form["gst_rate"] === undefined ? "" : asText(form["gst_rate"])}
+              onValueChange={(v) => setField("gst_rate", v)}
+              disabled={form["gst_rate"] === undefined}
+            >
+              <SelectTrigger id="record-gst_rate">
+                <SelectValue placeholder="Loading…" />
+              </SelectTrigger>
+              <SelectContent>
+                {["0", "5", "12", "18", "28"].map((r) => (
+                  <SelectItem key={r} value={r}>
+                    {r === "0" ? "No GST (0%)" : `${r}%`}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
         <p className="-mt-2 text-[10px] leading-relaxed text-muted-foreground">
           The reference price is only a guide. Enter the actual rate on each sale.

@@ -9,79 +9,91 @@ import type { AnalyticsEntry } from "@/lib/stockbook-analytics";
 export type OwnerData = Awaited<ReturnType<typeof loadOwnerData>>;
 
 export async function loadOwnerData() {
-  const [entries, snapshots, customers, items, cities, states, purchases, purchaseLines, salesmen] =
-    await Promise.all([
-      fetchAllRows<AnalyticsEntry & { rate: number; notes: string }>((from, to) =>
-        supabase
-          .from("trading_entries")
-          .select(
-            "id,kind,item_id,customer_id,supplier_id,quantity,rate,total_amount,payment_amount,direction,created_at,notes,entry_date,salesman_id,bill_no",
-          )
-          .is("deleted_at", null)
-          .order("id")
-          .range(from, to),
-      ),
-      fetchAllRows<{ entry_id: string; unit_cost: number }>((from, to) =>
-        supabase
-          .from("sale_cost_snapshots")
-          .select("entry_id,unit_cost")
-          .order("entry_id")
-          .range(from, to),
-      ),
-      fetchAllRows<{
-        id: string;
-        name: string;
-        phone: string;
-        city_id: string;
-        state_id: string;
-        credit_days: number;
-      }>((from, to) =>
-        supabase
-          .from("customers")
-          .select("id,name,phone,city_id,state_id,credit_days")
-          .is("deleted_at", null)
-          .order("id")
-          .range(from, to),
-      ),
-      fetchAllRows<{ id: string; name: string; category: string; unit: string }>((from, to) =>
-        supabase
-          .from("items")
-          .select("id,name,category,unit")
-          .is("deleted_at", null)
-          .order("id")
-          .range(from, to),
-      ),
-      fetchAllRows<{ id: string; name: string }>((from, to) =>
-        supabase.from("cities").select("id,name").order("id").range(from, to),
-      ),
-      fetchAllRows<{ id: string; name: string }>((from, to) =>
-        supabase.from("states").select("id,name").order("id").range(from, to),
-      ),
-      fetchAllRows((from, to) =>
-        supabase
-          .from("purchase_summary")
-          .select("id,purchase_date,invoice_amount,extra_total")
-          .is("deleted_at", null)
-          .order("id")
-          .range(from, to),
-      ),
-      fetchAllRows<{
-        purchase_id: string;
-        item_id: string;
-        base_amount: number;
-        allocated_extra: number;
-      }>((from, to) =>
-        supabase
-          .from("purchase_lines")
-          .select("purchase_id,item_id,base_amount,allocated_extra")
-          .is("deleted_at", null)
-          .order("id")
-          .range(from, to),
-      ),
-      fetchAllRows<{ id: string; name: string }>((from, to) =>
-        supabase.from("salesmen").select("id,name").order("id").range(from, to),
-      ),
-    ]);
+  const [
+    entries,
+    snapshots,
+    customers,
+    items,
+    cities,
+    states,
+    purchases,
+    purchaseLines,
+    salesmen,
+    company,
+  ] = await Promise.all([
+    fetchAllRows<AnalyticsEntry & { rate: number; notes: string }>((from, to) =>
+      supabase
+        .from("trading_entries")
+        .select(
+          "id,kind,item_id,customer_id,supplier_id,quantity,rate,total_amount,payment_amount,direction,created_at,notes,entry_date,salesman_id,bill_no,with_gst,gst_rate,gst_amount",
+        )
+        .is("deleted_at", null)
+        .order("id")
+        .range(from, to),
+    ),
+    fetchAllRows<{ entry_id: string; unit_cost: number }>((from, to) =>
+      supabase
+        .from("sale_cost_snapshots")
+        .select("entry_id,unit_cost")
+        .order("entry_id")
+        .range(from, to),
+    ),
+    fetchAllRows<{
+      id: string;
+      name: string;
+      phone: string;
+      city_id: string;
+      state_id: string;
+      credit_days: number;
+    }>((from, to) =>
+      supabase
+        .from("customers")
+        .select("id,name,phone,city_id,state_id,credit_days")
+        .is("deleted_at", null)
+        .order("id")
+        .range(from, to),
+    ),
+    fetchAllRows<{ id: string; name: string; category: string; unit: string }>((from, to) =>
+      supabase
+        .from("items")
+        .select("id,name,category,unit")
+        .is("deleted_at", null)
+        .order("id")
+        .range(from, to),
+    ),
+    fetchAllRows<{ id: string; name: string }>((from, to) =>
+      supabase.from("cities").select("id,name").order("id").range(from, to),
+    ),
+    fetchAllRows<{ id: string; name: string }>((from, to) =>
+      supabase.from("states").select("id,name").order("id").range(from, to),
+    ),
+    fetchAllRows((from, to) =>
+      supabase
+        .from("purchase_summary")
+        .select("id,purchase_date,invoice_amount,extra_total")
+        .is("deleted_at", null)
+        .order("id")
+        .range(from, to),
+    ),
+    fetchAllRows<{
+      purchase_id: string;
+      item_id: string;
+      base_amount: number;
+      allocated_extra: number;
+    }>((from, to) =>
+      supabase
+        .from("purchase_lines")
+        .select("purchase_id,item_id,base_amount,allocated_extra")
+        .is("deleted_at", null)
+        .order("id")
+        .range(from, to),
+    ),
+    fetchAllRows<{ id: string; name: string }>((from, to) =>
+      supabase.from("salesmen").select("id,name").order("id").range(from, to),
+    ),
+    supabase.from("company_settings").select("state_id").maybeSingle(),
+  ]);
+  if (company.error) throw company.error;
   return {
     entries,
     saleUnitCost: new Map(snapshots.map((s) => [s.entry_id, Number(s.unit_cost)])),
@@ -90,6 +102,7 @@ export async function loadOwnerData() {
     cities: new Map(cities.map((c) => [c.id, c.name])),
     states: new Map(states.map((s) => [s.id, s.name])),
     salesmen: new Map(salesmen.map((m) => [m.id, m.name])),
+    companyStateId: company.data?.state_id ?? null,
     purchases,
     purchaseLines,
   };

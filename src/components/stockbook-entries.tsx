@@ -3,7 +3,7 @@ import { SearchInput } from "@/components/search-input";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Plus, Pencil, Archive, ReceiptText, Trash2 } from "lucide-react";
+import { Plus, Pencil, Archive, Printer, ReceiptText, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -40,6 +40,7 @@ import {
   type EntryKind,
 } from "@/lib/stockbook-entries";
 import { periodOf } from "@/lib/stockbook-analytics";
+import { printInvoice } from "@/lib/stockbook-invoice-print";
 import { formatRupees, formatIndianNumber } from "@/lib/stockbook";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -149,6 +150,7 @@ export function EntriesPage({
   const [entryDate, setEntryDate] = useState(indiaToday());
   const [salesman, setSalesman] = useState("");
   const [billNo, setBillNo] = useState("");
+  const [withGst, setWithGst] = useState(false);
   const [lines, setLines] = useState<BillLine[]>([{ item: "", quantity: "1", rate: "" }]);
   const [customer, setCustomer] = useState("");
   const [supplier, setSupplier] = useState("");
@@ -228,6 +230,7 @@ export function EntriesPage({
       if (!hasItem && !(amount > 0)) throw new Error("Enter an amount above 0.");
       const takesSalesman =
         salesmanKinds.includes(kind) && (kind !== "returns" || party === "customer");
+      const takesGst = kind === "sales" || (kind === "returns" && party === "customer");
       const bill =
         billNo.trim() ||
         (!editing && kind === "sales" && read.lines.length > 1 ? newBillNumber(entryDate) : "");
@@ -236,6 +239,8 @@ export function EntriesPage({
         entry_date: entryDate,
         salesman_id: takesSalesman && salesman ? salesman : null,
         bill_no: bill || null,
+        // The database adds GST at each item's rate when this is on (sales and customer returns).
+        with_gst: takesGst && withGst,
         customer_id: customerId,
         supplier_id: supplierId,
         landed_expense: kind === "purchases" ? Number(expense) : 0,
@@ -295,6 +300,7 @@ export function EntriesPage({
     setEntryDate(row?.entry_date ?? indiaToday());
     setSalesman(row?.salesman_id ?? "");
     setBillNo(row?.bill_no ?? "");
+    setWithGst(row?.with_gst ?? false);
     setLines([
       {
         item: row?.item_id ?? "",
@@ -314,7 +320,13 @@ export function EntriesPage({
   // Pre-fill the customer's usual salesman when none is chosen yet.
   async function chooseCustomer(id: string) {
     setCustomer(id);
-    if (salesman || !id) return;
+    if (!id) return;
+    // A new sale is a GST bill when the customer has a GSTIN; you can still switch it.
+    if (!editing && (kind === "sales" || kind === "returns")) {
+      const g = await supabase.rpc("stockbook_customer_has_gstin", { p_customer: id });
+      if (!g.error) setWithGst(g.data === true);
+    }
+    if (salesman) return;
     const r = await supabase.rpc("stockbook_customer_salesman", { p_customer: id });
     if (!r.error && r.data) setSalesman(r.data);
   }
@@ -433,6 +445,8 @@ export function EntriesPage({
                   <p className="mt-1 text-xs text-muted-foreground">
                     {dateLabel(row.entry_date)}
                     {row.bill_no && ` · Bill ${row.bill_no}`}
+                    {row.with_gst &&
+                      ` · incl. GST ${formatIndianNumber(row.gst_rate)}% (${formatRupees(row.gst_amount)})`}
                     {row.names?.salesman_name && ` · ${row.names.salesman_name}`} ·{" "}
                     {isMoneyOnly(row.kind as EntryKind)
                       ? row.kind === "payments"
@@ -456,6 +470,20 @@ export function EntriesPage({
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="mr-2 font-bold">{formatRupees(entryAmount(row))}</span>
+                  {owner && row.kind === "sales" && !row.deleted_at && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() =>
+                        void printInvoice(row).catch((e: unknown) =>
+                          toast.error(e instanceof Error ? e.message : "Invoice could not open."),
+                        )
+                      }
+                    >
+                      <Printer className="size-3" />
+                      Invoice
+                    </Button>
+                  )}
                   {!row.deleted_at && allow("edit_own") && (
                     <Button variant="outline" size="sm" onClick={() => show(row)}>
                       <Pencil className="size-3" />
@@ -613,6 +641,23 @@ export function EntriesPage({
                 </Select>
               </div>
             )}
+            {(kind === "sales" || (kind === "returns" && party === "customer")) && (
+              <label className="flex items-start gap-3 rounded-xl border p-3 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={withGst}
+                  onChange={(e) => setWithGst(e.target.checked)}
+                />
+                <span>
+                  <span className="font-semibold">GST bill</span>
+                  <span className="block text-xs text-muted-foreground">
+                    GST is added on top of the rate, at each item&apos;s GST rate. Ticked
+                    automatically when the customer has a GSTIN.
+                  </span>
+                </span>
+              </label>
+            )}
             {(kind === "payments" || kind === "adjustments") && (
               <div>
                 <Label htmlFor="entry-direction">Direction</Label>
@@ -748,7 +793,11 @@ export function EntriesPage({
             </div>
             <div className="rounded-xl bg-secondary p-4">
               <p className="text-xs text-muted-foreground">
-                {kind === "adjustments" ? "Stock movement only" : "Entry total"}
+                {kind === "adjustments"
+                  ? "Stock movement only"
+                  : withGst && (kind === "sales" || kind === "returns")
+                    ? "Total before GST (GST is added when saved)"
+                    : "Entry total"}
               </p>
               <p className="mt-1 font-display text-2xl font-bold">{formatRupees(total)}</p>
               {kind === "purchases" && Number(firstLine.quantity) > 0 && (

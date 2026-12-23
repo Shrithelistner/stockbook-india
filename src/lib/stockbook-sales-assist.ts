@@ -1,4 +1,4 @@
-import { entryDay, type AnalyticsEntry } from "@/lib/stockbook-analytics";
+import { billedAmount, entryDay, type AnalyticsEntry } from "@/lib/stockbook-analytics";
 
 export type FeedbackNote = { date: string; note: string; tag: string; rating: number | null };
 export type CustomerAlert = { days?: number | undefined; paused?: boolean };
@@ -69,10 +69,10 @@ export function customerActivity(entries: ReadonlyArray<AnalyticsEntry>) {
     if (!e.customer_id) continue;
     const a = get(e.customer_id);
     const date = entryDay(e);
-    const amount = Number(e.total_amount ?? 0);
+    const amount = billedAmount(e);
     if (e.kind === "sales") {
       a.days.add(date);
-      a.salesValue += amount;
+      a.salesValue += Number(e.total_amount ?? 0);
       a.outstanding += amount;
     } else if (e.kind === "returns" && e.direction === "in") a.outstanding -= amount;
     else if (e.kind === "discounts" || e.kind === "write_offs")

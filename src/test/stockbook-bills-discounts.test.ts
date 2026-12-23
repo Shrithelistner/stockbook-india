@@ -143,3 +143,11 @@ describe("entry form helpers", () => {
     expect(cleanSearch("B-1, (x)%")).toBe("B-1   x");
   });
 });
+
+describe("GST in amounts", () => {
+  it("shows a GST sale with its tax", () => {
+    expect(
+      entryAmount({ kind: "sales", total_amount: 1200, payment_amount: 0, gst_amount: 144 }),
+    ).toBe(1344);
+  });
+});

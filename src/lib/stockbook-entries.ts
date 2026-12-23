@@ -44,10 +44,11 @@ export function entryAmount(row: {
   kind: string;
   total_amount: number | null;
   payment_amount: number;
+  gst_amount?: number | null;
 }) {
   return row.kind === "discounts" || row.kind === "write_offs"
     ? Number(row.payment_amount)
-    : Number(row.total_amount ?? 0);
+    : Number(row.total_amount ?? 0) + Number(row.gst_amount ?? 0);
 }
 
 export function canChangeEntry(

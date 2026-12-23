@@ -18,7 +18,16 @@ export type AnalyticsEntry = {
   entry_date?: string | null;
   salesman_id?: string | null;
   bill_no?: string | null;
+  /** GST on a GST bill (sales and customer returns); 0 otherwise. Not part of profit. */
+  gst_amount?: number | null;
+  gst_rate?: number | null;
+  with_gst?: boolean | null;
 };
+
+/** What the customer pays for a sale or gets back for a return: value plus any GST. */
+export function billedAmount(e: Pick<AnalyticsEntry, "total_amount" | "gst_amount">) {
+  return Number(e.total_amount ?? 0) + Number(e.gst_amount ?? 0);
+}
 
 /** The day an entry belongs to: its entry date, else the India date it was recorded. */
 export function entryDay(e: Pick<AnalyticsEntry, "entry_date" | "created_at">) {
@@ -240,4 +249,57 @@ export function toCsv(header: ReadonlyArray<string>, rows: ReadonlyArray<Readonl
     return `"${s.replaceAll('"', '""')}"`;
   };
   return [header, ...rows].map((r) => r.map(cell).join(",")).join("\r\n");
+}
+
+export type GstRow = {
+  key: string;
+  label: string;
+  taxable: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  tax: number;
+};
+
+/**
+ * Output GST by period from GST bills, less customer returns on GST.
+ * Inside the company's state the tax splits into CGST and SGST; other states are IGST.
+ */
+export function gstSummary(
+  entries: ReadonlyArray<AnalyticsEntry>,
+  customerState: (customerId: string) => string | null | undefined,
+  companyStateId: string | null,
+  grain: Grain,
+): GstRow[] {
+  const rows = new Map<string, GstRow>();
+  for (const e of entries) {
+    if (!e.with_gst || !e.customer_id) continue;
+    const sign = e.kind === "sales" ? 1 : e.kind === "returns" && e.direction === "in" ? -1 : 0;
+    if (!sign) continue;
+    const p = periodOf(entryDay(e), grain);
+    const row = rows.get(p.key) ?? { ...p, taxable: 0, cgst: 0, sgst: 0, igst: 0, tax: 0 };
+    const tax = sign * Number(e.gst_amount ?? 0);
+    const state = customerState(e.customer_id);
+    const interstate = Boolean(companyStateId && state && state !== companyStateId);
+    row.taxable += sign * Number(e.total_amount ?? 0);
+    row.tax += tax;
+    if (interstate) row.igst += tax;
+    else {
+      const half = Math.round((tax / 2) * 100) / 100;
+      row.cgst += half;
+      row.sgst += tax - half;
+    }
+    rows.set(p.key, row);
+  }
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  return [...rows.values()]
+    .map((r) => ({
+      ...r,
+      taxable: r2(r.taxable),
+      cgst: r2(r.cgst),
+      sgst: r2(r.sgst),
+      igst: r2(r.igst),
+      tax: r2(r.tax),
+    }))
+    .sort((a, b) => a.key.localeCompare(b.key));
 }

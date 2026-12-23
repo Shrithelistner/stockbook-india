@@ -1,3 +1,10 @@
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useState, type FormEvent } from "react";
 import { BackupCard } from "@/components/stockbook-backup";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -276,6 +283,19 @@ export function CompanySettingsPage() {
   });
   const [gst, setGst] = useState<boolean | null>(null);
   const [year, setYear] = useState<number | null>(null);
+  const [stateId, setStateId] = useState<string | null>(null);
+  const states = useQuery({
+    queryKey: ["stockbook", "states-list"],
+    queryFn: async () => {
+      const r = await supabase
+        .from("states")
+        .select("id,name")
+        .is("deleted_at", null)
+        .order("name");
+      if (r.error) throw r.error;
+      return r.data;
+    },
+  });
   const initial = settings.data;
   const currentYear = year ?? initial?.financial_year_start ?? 2026;
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -291,6 +311,7 @@ export function CompanySettingsPage() {
       phone: String(form.get("phone")),
       email: String(form.get("email")),
       financial_year_start: currentYear,
+      state_id: stateId ?? initial?.state_id ?? null,
     });
   }
   return (
@@ -358,6 +379,24 @@ export function CompanySettingsPage() {
               required
             />
             <p className="mt-2 text-sm text-muted-foreground">{financialYearLabel(currentYear)}</p>
+          </div>
+          <div>
+            <Label htmlFor="company-state">GST registered state</Label>
+            <Select value={stateId ?? initial?.state_id ?? ""} onValueChange={(v) => setStateId(v)}>
+              <SelectTrigger id="company-state" className="mt-2 max-w-72">
+                <SelectValue placeholder="Choose your state" />
+              </SelectTrigger>
+              <SelectContent>
+                {states.data?.map((st) => (
+                  <SelectItem key={st.id} value={st.id}>
+                    {st.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Invoices to customers in this state show CGST + SGST; other states show IGST.
+            </p>
           </div>
           <Button type="submit" disabled={save.isPending}>
             {save.isPending ? "Saving…" : "Save settings"}
