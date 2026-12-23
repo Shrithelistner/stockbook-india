@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SearchInput } from "@/components/search-input";
+import { ageingBuckets, customerBills } from "@/lib/stockbook-ageing";
 import { ownerDataQuery } from "@/lib/stockbook-owner-data";
 import { supabase } from "@/integrations/supabase/client";
 import { useStockbookAuth } from "@/hooks/use-stockbook-auth";
@@ -28,7 +29,6 @@ import {
   customerActivity,
   itemBuyers,
   MAX_NOTES_PER_CUSTOMER,
-  paymentDue,
   reorderStatus,
   type SalesAssistSettings,
 } from "@/lib/stockbook-sales-assist";
@@ -92,7 +92,7 @@ export function SalesAssistPage() {
           city: data.cities.get(c.city_id) ?? "",
           activity: a,
           status,
-          payment: a ? paymentDue(a, c.credit_days, now) : null,
+          ageing: customerBills(data.entries, c.id, c.credit_days, now),
         };
       })
       .sort((x, y) => x.customer.name.localeCompare(y.customer.name));
@@ -113,8 +113,11 @@ export function SalesAssistPage() {
       (a, b) => (b.status.since ?? 0) - b.status.limit - ((a.status.since ?? 0) - a.status.limit),
     );
   const dues = rows
-    .filter((r) => r.payment)
-    .sort((a, b) => (b.activity?.outstanding ?? 0) - (a.activity?.outstanding ?? 0));
+    .filter((r) => r.ageing.overdue > 0)
+    .sort((a, b) => b.ageing.overdue - a.ageing.overdue);
+  const dueTotals = Object.fromEntries(
+    ageingBuckets.map((b) => [b.key, dues.reduce((sum, r) => sum + r.ageing.buckets[b.key], 0)]),
+  );
   const items = [...data.items.values()].sort((a, b) => a.name.localeCompare(b.name));
   const buyers = itemId ? itemBuyers(data.entries, itemId) : [];
   const chosen = selected ? rows.find((r) => r.customer.id === selected) : undefined;
@@ -163,7 +166,7 @@ export function SalesAssistPage() {
           <p className="text-xs font-bold uppercase tracking-wide text-primary">Owner only</p>
           <h1 className="font-display text-3xl font-bold">Sales Assist</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {toCall.length} customer(s) to call · {dues.length} payment reminder(s)
+            {toCall.length} customer(s) to call · {dues.length} customer(s) with overdue bills
           </p>
         </div>
         <DefaultDays
@@ -175,7 +178,7 @@ export function SalesAssistPage() {
       <Tabs defaultValue="call">
         <TabsList className="flex-wrap">
           <TabsTrigger value="call">To call today ({toCall.length})</TabsTrigger>
-          <TabsTrigger value="payments">Payment reminders ({dues.length})</TabsTrigger>
+          <TabsTrigger value="payments">Overdue bills ({dues.length})</TabsTrigger>
           <TabsTrigger value="all">All customers</TabsTrigger>
           <TabsTrigger value="item">Who bought this item</TabsTrigger>
         </TabsList>
@@ -192,30 +195,80 @@ export function SalesAssistPage() {
           )}
         </TabsContent>
 
-        <TabsContent value="payments" className="mt-4 space-y-2">
+        <TabsContent value="payments" className="mt-4 space-y-3">
           <p className="text-xs text-muted-foreground">
-            Customers who owe money and have paid nothing for longer than their credit days (30 days
-            if not set). This is an estimate until bills and due dates are added.
+            Payments, returns, discounts and write-offs pay the oldest bill first (or the bill they
+            name). A bill is due on its date plus the customer&apos;s credit days. Click a customer
+            to see their open bills.
           </p>
-          {dues.length === 0 && (
-            <p className="text-sm text-muted-foreground">No payment reminders.</p>
+          {dues.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No overdue bills. 🎉</p>
+          ) : (
+            <div className="overflow-auto rounded-xl border bg-card">
+              <table className="w-full text-sm">
+                <thead className="text-left text-xs text-muted-foreground">
+                  <tr>
+                    <th className="border-b p-2 font-semibold">Customer</th>
+                    <th className="border-b p-2 text-right font-semibold">Overdue</th>
+                    {ageingBuckets.slice(1).map((b) => (
+                      <th key={b.key} className="border-b p-2 text-right font-semibold">
+                        {b.label} late
+                      </th>
+                    ))}
+                    <th className="border-b p-2 text-right font-semibold">Not yet due</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {dues.map((r) => (
+                    <tr key={r.customer.id} className="border-b last:border-0">
+                      <td className="p-2">
+                        <button
+                          type="button"
+                          className="font-medium text-primary"
+                          onClick={() => setSelected(r.customer.id)}
+                        >
+                          {r.customer.name}
+                        </button>
+                        <span className="block text-xs text-muted-foreground">
+                          oldest {r.ageing.oldestOverdueDays} days late
+                        </span>
+                      </td>
+                      <td className="p-2 text-right font-semibold tabular-nums">
+                        {formatRupees(r.ageing.overdue)}
+                      </td>
+                      {ageingBuckets.slice(1).map((b) => (
+                        <td
+                          key={b.key}
+                          className={`p-2 text-right tabular-nums ${b.key === "d60" && r.ageing.buckets.d60 > 0 ? "font-semibold text-red-700 dark:text-red-300" : ""}`}
+                        >
+                          {r.ageing.buckets[b.key] ? formatRupees(r.ageing.buckets[b.key]) : "—"}
+                        </td>
+                      ))}
+                      <td className="p-2 text-right tabular-nums text-muted-foreground">
+                        {r.ageing.buckets.notDue ? formatRupees(r.ageing.buckets.notDue) : "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="font-semibold">
+                  <tr>
+                    <td className="p-2">Total</td>
+                    <td className="p-2 text-right tabular-nums">
+                      {formatRupees(dues.reduce((s, r) => s + r.ageing.overdue, 0))}
+                    </td>
+                    {ageingBuckets.slice(1).map((b) => (
+                      <td key={b.key} className="p-2 text-right tabular-nums">
+                        {formatRupees(dueTotals[b.key] ?? 0)}
+                      </td>
+                    ))}
+                    <td className="p-2 text-right tabular-nums">
+                      {formatRupees(dueTotals["notDue"] ?? 0)}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
           )}
-          {dues.map((r) => (
-            <button
-              key={r.customer.id}
-              type="button"
-              onClick={() => setSelected(r.customer.id)}
-              className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-3 text-left hover:bg-accent"
-            >
-              <span className="font-semibold">{r.customer.name}</span>
-              <span className="text-sm">
-                {formatRupees(r.activity?.outstanding ?? 0)} ·{" "}
-                <span className="text-muted-foreground">
-                  no payment for {r.payment?.waited} days (allowed {r.payment?.allowed})
-                </span>
-              </span>
-            </button>
-          ))}
         </TabsContent>
 
         <TabsContent value="all" className="mt-4 space-y-3">
@@ -354,6 +407,7 @@ type Row = {
     ? A | undefined
     : never;
   status: ReturnType<typeof reorderStatus>;
+  ageing: ReturnType<typeof customerBills>;
 };
 
 function CustomerPanel({
@@ -445,6 +499,47 @@ function CustomerPanel({
           WhatsApp opens with the message ready; you check it and tap send. To attach the statement,
           save it as PDF first and attach it in WhatsApp.
         </p>
+      </section>
+
+      <section className="space-y-2 rounded-xl border p-4">
+        <h3 className="font-semibold">
+          Open bills{" "}
+          <span className="text-xs font-normal text-muted-foreground">
+            (credit {row.customer.credit_days} days)
+          </span>
+        </h3>
+        {row.ageing.open.length === 0 ? (
+          <p className="text-xs text-muted-foreground">
+            Nothing pending.
+            {row.ageing.advance > 0 && ` Advance received: ${formatRupees(row.ageing.advance)}.`}
+          </p>
+        ) : (
+          <ul className="divide-y text-sm">
+            {row.ageing.open.map((b) => (
+              <li key={`${b.bill}-${b.date}`} className="flex justify-between gap-3 py-2">
+                <span>
+                  <span className="font-medium">{b.bill}</span>{" "}
+                  <span className="text-muted-foreground">
+                    · {niceDate(b.date)} · due {niceDate(b.due)}
+                  </span>
+                  {b.overdueDays > 0 && (
+                    <span className="ml-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-800 dark:bg-red-950 dark:text-red-200">
+                      {b.overdueDays} days late
+                    </span>
+                  )}
+                </span>
+                <span className="text-right tabular-nums">
+                  {formatRupees(b.open)}
+                  {b.open !== b.amount && (
+                    <span className="block text-[11px] text-muted-foreground">
+                      of {formatRupees(b.amount)}
+                    </span>
+                  )}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       <section className="space-y-3 rounded-xl border p-4">

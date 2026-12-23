@@ -4,7 +4,6 @@ import {
   asSalesAssistSettings,
   customerActivity,
   itemBuyers,
-  paymentDue,
   reorderStatus,
 } from "@/lib/stockbook-sales-assist";
 
@@ -86,11 +85,6 @@ describe("Sales Assist", () => {
     expect(reorderStatus(a, undefined, 30, "2026-12-22").overdue).toBe(true);
     expect(reorderStatus(a, { days: 60 }, 30, "2026-12-22").overdue).toBe(false);
     expect(reorderStatus(a, { paused: true }, 30, "2026-12-22").overdue).toBe(false);
-  });
-  it("reminds about payment after the credit days", () => {
-    const a = customerActivity(entries).get("c1")!;
-    expect(paymentDue(a, 30, "2026-12-22")).toEqual({ waited: 47, allowed: 30 });
-    expect(paymentDue(a, 60, "2026-12-22")).toBeNull();
   });
   it("lists who bought an item with the last price", () => {
     const b = itemBuyers(entries, "maala");

@@ -114,19 +114,6 @@ export function reorderStatus(
   return { limit, since, overdue, paused: Boolean(alert?.paused) };
 }
 
-/**
- * Payment reminder: money is owed and nothing has been received for longer than the credit days.
- * Without bill numbers this is an estimate; it counts from the last payment, or the first order.
- */
-export function paymentDue(activity: CustomerActivity, creditDays: number, today: string) {
-  if (activity.outstanding <= 0) return null;
-  const from = activity.lastPayment ?? activity.firstOrder;
-  if (!from) return null;
-  const waited = daysBetween(from, today);
-  const allowed = creditDays > 0 ? creditDays : DEFAULT_ALERT_DAYS;
-  return waited > allowed ? { waited, allowed } : null;
-}
-
 export type ItemBuyer = {
   customer_id: string;
   lastDate: string;
