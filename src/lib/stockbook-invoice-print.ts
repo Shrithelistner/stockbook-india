@@ -158,7 +158,7 @@ ${c?.gstin ? `<div><b>GSTIN:</b> ${esc(c.gstin)}</div>` : ""}${stateName(c?.stat
 ${customer.data?.gstin ? `<div>GSTIN: ${esc(customer.data.gstin)}</div>` : ""}${customer.data?.phone ? `<div>${esc(customer.data.phone)}</div>` : ""}</div>
 <div class=box><div class=muted>Place of supply</div><b>${esc(stateName(customer.data?.state_id) || "—")}</b>
 ${model.withGst ? `<div class=muted>${model.interstate ? "Inter-state supply (IGST)" : "Within state (CGST + SGST)"}</div>` : ""}
-${transport ? `<div style="margin-top:6px">Transport: <b>${esc(transport.transport_name || "—")}</b>${transport.bilty_no ? ` · LR ${esc(transport.bilty_no)}` : ""}</div>` : ""}</div></div>
+${transport ? `<div style="margin-top:6px">Transport: <b>${esc(transport.transport_name || "—")}</b>${transport.bilty_no ? ` · Bilty ${esc(transport.bilty_no)}` : ""}</div>` : ""}</div></div>
 <table><thead><tr><th>#</th><th>Item</th>${model.withGst ? "<th>HSN</th>" : ""}<th class=n>Qty</th><th class=n>Rate</th><th class=n>Value</th>${taxHead}<th class=n>Total</th></tr></thead>
 <tbody>${body}</tbody><tfoot>${totals}</tfoot></table>${rates}
 <div class=words><b>In words:</b> ${esc(model.words)}</div>

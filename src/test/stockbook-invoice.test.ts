@@ -95,3 +95,25 @@ describe("GST summary", () => {
     ]);
   });
 });
+
+import { billGstPreview } from "@/lib/stockbook-invoice";
+
+describe("GST preview on the sales form", () => {
+  it("shows GST in rupees per line and on hamali/freight", () => {
+    const p = billGstPreview(
+      [
+        { value: 1000, gstRate: 12 },
+        { value: 300, gstRate: 18 },
+      ],
+      150,
+    );
+    expect(p.perLine).toEqual([120, 54]);
+    expect(p.chargeGst).toBe(18);
+    expect(p.gst).toBe(192);
+    expect(p.total).toBe(1642);
+    expect(p.known).toBe(true);
+  });
+  it("says when a rate isn't known yet", () => {
+    expect(billGstPreview([{ value: 100, gstRate: undefined }], 0).known).toBe(false);
+  });
+});

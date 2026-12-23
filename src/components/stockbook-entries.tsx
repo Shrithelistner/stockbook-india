@@ -1,4 +1,14 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "@tanstack/react-router";
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { SearchInput } from "@/components/search-input";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -45,6 +55,7 @@ import { periodOf } from "@/lib/stockbook-analytics";
 import { fetchAllRows } from "@/lib/stockbook-fetch-all";
 import { customerActivity } from "@/lib/stockbook-sales-assist";
 import { printInvoice } from "@/lib/stockbook-invoice-print";
+import { billGstPreview } from "@/lib/stockbook-invoice";
 import { formatRupees, formatIndianNumber } from "@/lib/stockbook";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -359,22 +370,37 @@ export function EntriesPage({
     },
     onError: (e) => toast.error(e.message),
   });
+  // Delete hides the entry and reverses its stock and balance effect; it can be restored later.
   const archive = useMutation({
-    mutationFn: async (row: Entry) => {
-      const r = await supabase
-        .from("trading_entries")
-        .update({ deleted_at: row.deleted_at ? null : new Date().toISOString() })
-        .eq("id", row.id)
-        .select("id")
-        .single();
+    mutationFn: async ({ row, wholeBill }: { row: Entry; wholeBill: boolean }) => {
+      const restoring = Boolean(row.deleted_at);
+      const stamp = restoring ? null : new Date().toISOString();
+      let q = supabase.from("trading_entries").update({ deleted_at: stamp });
+      if (wholeBill && row.bill_no) {
+        // A whole bill: its goods and its hamali / freight, for the same customer.
+        q = q.eq("bill_no", row.bill_no).in("kind", ["sales", "sale_charges"]);
+        if (row.customer_id) q = q.eq("customer_id", row.customer_id);
+        q = restoring ? q.not("deleted_at", "is", null) : q.is("deleted_at", null);
+      } else {
+        q = q.eq("id", row.id);
+      }
+      const r = await q.select("id");
       if (r.error) throw r.error;
+      if (!r.data.length) throw new Error("Nothing was changed. You may not have permission.");
+      return { restoring, count: r.data.length };
     },
-    onSuccess: async () => {
-      toast.success("Entry archive status updated.");
+    onSuccess: async ({ restoring, count }) => {
+      setConfirm(null);
+      toast.success(
+        restoring
+          ? `${count > 1 ? `${count} entries` : "Entry"} restored.`
+          : `${count > 1 ? `${count} entries` : "Entry"} deleted. Stock and balances updated. You can restore from "Deleted entries".`,
+      );
       await invalidate();
     },
     onError: (e) => toast.error(e.message),
   });
+  const [confirm, setConfirm] = useState<EntryWithNames | null>(null);
   function show(row: Entry | null) {
     setEditing(row);
     setKind((row?.kind as EntryKind) ?? permitted[0] ?? "sales");
@@ -418,6 +444,27 @@ export function EntriesPage({
   }
   const updateLine = (n: number, patch: Partial<BillLine>) =>
     setLines((all) => all.map((l, i) => (i === n ? { ...l, ...patch } : l)));
+  // Item GST rates for the preview. Only the owner can read items; staff see GST after saving.
+  const lineItemIds = [...new Set(lines.map((l) => l.item).filter(Boolean))].sort();
+  const itemRates = useQuery({
+    queryKey: ["stockbook", "item-gst-rates", lineItemIds],
+    enabled: open && owner && withGst && lineItemIds.length > 0,
+    queryFn: async () => {
+      const r = await supabase.from("items").select("id,gst_rate").in("id", lineItemIds);
+      if (r.error) throw r.error;
+      return new Map(r.data.map((i) => [i.id, Number(i.gst_rate)]));
+    },
+  });
+  const gstPreview =
+    withGst && (kind === "sales" || kind === "returns") && owner
+      ? billGstPreview(
+          lines.map((l) => ({
+            value: Number(l.quantity || 0) * Number(l.rate || 0),
+            gstRate: l.item ? itemRates.data?.get(l.item) : undefined,
+          })),
+          kind === "sales" && !editing ? Number(hamali || 0) + Number(freight || 0) : 0,
+        )
+      : null;
   const billTotal = lines.reduce(
     (sum, l) => sum + Number(l.quantity || 0) * Number(l.rate || 0),
     0,
@@ -484,7 +531,7 @@ export function EntriesPage({
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="active">Active entries</SelectItem>
-            <SelectItem value="archived">Archived entries</SelectItem>
+            <SelectItem value="archived">Deleted entries</SelectItem>
           </SelectContent>
         </Select>
         <Select value={search.sort} onValueChange={(sort) => onSearchChange({ sort, page: 1 })}>
@@ -522,7 +569,7 @@ export function EntriesPage({
                 <div>
                   <p className="text-xs font-bold uppercase tracking-wide text-primary">
                     {entryKindLabels[row.kind as EntryKind] ?? row.kind} ·{" "}
-                    {own ? "Your entry" : "Workspace entry"} {row.deleted_at ? "· Archived" : ""}
+                    {own ? "Your entry" : "Workspace entry"} {row.deleted_at ? "· Deleted" : ""}
                   </p>
                   {entryNames(row) && <p className="mt-2 font-semibold">{entryNames(row)}</p>}
                   <p className={entryNames(row) ? "mt-1 text-sm" : "mt-2 font-semibold"}>
@@ -534,7 +581,7 @@ export function EntriesPage({
                     {row.kind === "sale_charges" &&
                       ` · ${chargeLabels[row.charge_type ?? ""] ?? "Charge"}`}
                     {row.transport_name && ` · ${row.transport_name}`}
-                    {row.bilty_no && ` (LR ${row.bilty_no})`}
+                    {row.bilty_no && ` · Bilty ${row.bilty_no}`}
                     {row.with_gst &&
                       ` · incl. GST ${formatIndianNumber(row.gst_rate)}% (${formatRupees(row.gst_amount)})`}
                     {row.names?.salesman_name && ` · ${row.names.salesman_name}`} ·{" "}
@@ -582,17 +629,28 @@ export function EntriesPage({
                       Edit
                     </Button>
                   )}
-                  {allow("delete_own") && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={archive.isPending}
-                      onClick={() => archive.mutate(row)}
-                    >
-                      <Archive className="size-3" />
-                      {row.deleted_at ? "Restore" : "Archive"}
-                    </Button>
-                  )}
+                  {allow("delete_own") &&
+                    (row.deleted_at ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={archive.isPending}
+                        onClick={() => archive.mutate({ row, wholeBill: false })}
+                      >
+                        <Archive className="size-3" />
+                        Restore
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={archive.isPending}
+                        onClick={() => setConfirm(row)}
+                      >
+                        <Trash2 className="size-3" />
+                        Delete
+                      </Button>
+                    ))}
                 </div>
               </div>
             </section>
@@ -622,9 +680,42 @@ export function EntriesPage({
         </Button>
       </div>
       <p className="mt-4 text-xs text-muted-foreground">
-        Staff can edit or archive only their own entries within 24 hours, when the owner permits it.
-        Archives reverse their stock and balance effects.
+        Staff can edit or delete only their own entries within 24 hours, when the owner permits it.
+        Deleting reverses an entry's stock and balance effect; deleted entries can be restored.
       </p>
+      <AlertDialog open={Boolean(confirm)} onOpenChange={(o) => !o && setConfirm(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this entry?</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirm
+                ? `${entryKindLabels[confirm.kind as EntryKind] ?? confirm.kind}${entryNames(confirm) ? ` · ${entryNames(confirm)}` : ""} · ${formatRupees(entryAmount(confirm))}. `
+                : ""}
+              Its stock and balance effect is reversed. You can restore it later from &quot;Deleted
+              entries&quot;.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-wrap gap-2">
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            {confirm?.bill_no && (confirm.kind === "sales" || confirm.kind === "sale_charges") && (
+              <Button
+                variant="outline"
+                disabled={archive.isPending}
+                onClick={() => confirm && archive.mutate({ row: confirm, wholeBill: true })}
+              >
+                Delete whole bill {confirm.bill_no}
+              </Button>
+            )}
+            <Button
+              variant="destructive"
+              disabled={archive.isPending}
+              onClick={() => confirm && archive.mutate({ row: confirm, wholeBill: false })}
+            >
+              {confirm?.bill_no ? "Delete this line only" : "Delete"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent className="overflow-y-auto p-6 sm:max-w-lg">
           <SheetHeader>
@@ -834,6 +925,31 @@ export function EntriesPage({
                 <Plus className="size-3" /> Add another item to this bill
               </Button>
             )}
+            {kind === "adjustments" && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+                <p className="font-semibold">Bought new goods?</p>
+                <p className="mt-1">
+                  Use <b>Purchases → New purchase</b> instead. It asks the price, transport, hamali
+                  and other charges, and updates your average cost. A stock adjustment is only for
+                  corrections (found stock, breakage) and uses the current average cost.
+                </p>
+                <Link
+                  to="/purchases"
+                  search={{
+                    q: "",
+                    type: "all",
+                    status: "active",
+                    sort: "newest",
+                    page: 1,
+                    tab: "purchases",
+                  }}
+                  className="mt-2 inline-block font-semibold text-primary underline"
+                  onClick={() => setOpen(false)}
+                >
+                  Go to Purchases
+                </Link>
+              </div>
+            )}
             {kind === "purchases" && (
               <div>
                 <Label htmlFor="entry-expense">Total landed expense</Label>
@@ -983,11 +1099,45 @@ export function EntriesPage({
               <p className="text-xs text-muted-foreground">
                 {kind === "adjustments"
                   ? "Stock movement only"
-                  : withGst && (kind === "sales" || kind === "returns")
-                    ? "Total before GST (GST is added when saved)"
-                    : "Entry total"}
+                  : gstPreview?.known
+                    ? "Total with GST"
+                    : withGst && (kind === "sales" || kind === "returns")
+                      ? "Total before GST (GST is added at each item's rate when saved)"
+                      : "Entry total"}
               </p>
-              <p className="mt-1 font-display text-2xl font-bold">{formatRupees(total)}</p>
+              <p className="mt-1 font-display text-2xl font-bold">
+                {formatRupees(gstPreview?.known ? gstPreview.total : total)}
+              </p>
+              {gstPreview?.known && (
+                <div className="mt-2 space-y-0.5 text-xs text-muted-foreground">
+                  <p>Goods value {formatRupees(gstPreview.goods)}</p>
+                  {lines.map((l, n) =>
+                    l.item && gstPreview.perLine[n] ? (
+                      <p key={n}>
+                        {lines.length > 1 ? `Item ${n + 1}: ` : ""}GST{" "}
+                        {formatIndianNumber(itemRates.data?.get(l.item) ?? 0)}% ={" "}
+                        {formatRupees(gstPreview.perLine[n]!)}
+                      </p>
+                    ) : null,
+                  )}
+                  {kind === "sales" &&
+                    !editing &&
+                    Number(hamali || 0) + Number(freight || 0) > 0 && (
+                      <p>
+                        Hamali/freight {formatRupees(Number(hamali || 0) + Number(freight || 0))}
+                      </p>
+                    )}
+                  {gstPreview.chargeGst > 0 && (
+                    <p>
+                      GST on hamali/freight {formatIndianNumber(gstPreview.chargeRate)}% ={" "}
+                      {formatRupees(gstPreview.chargeGst)}
+                    </p>
+                  )}
+                  <p className="font-semibold text-foreground">
+                    Total GST {formatRupees(gstPreview.gst)}
+                  </p>
+                </div>
+              )}
               {kind === "purchases" && Number(firstLine.quantity) > 0 && (
                 <p className="mt-2 text-xs text-muted-foreground">
                   Landed cost per unit:{" "}

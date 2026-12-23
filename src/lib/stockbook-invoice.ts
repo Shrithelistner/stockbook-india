@@ -117,3 +117,22 @@ export function rupeesInWords(amount: number) {
   if (n) parts.push(belowThousand(n));
   return `${parts.join(" ")} Rupees Only`;
 }
+
+/**
+ * GST preview for the sales form, using the same rules as the database:
+ * each line at its item's rate; hamali and freight at the rate of the largest line.
+ */
+export function billGstPreview(
+  lines: ReadonlyArray<{ value: number; gstRate: number | undefined }>,
+  charges: number,
+) {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const known = lines.every((l) => l.gstRate !== undefined);
+  const perLine = lines.map((l) => r2((l.value * (l.gstRate ?? 0)) / 100));
+  const largest = [...lines].sort((a, b) => b.value - a.value)[0];
+  const chargeRate = largest?.gstRate ?? 0;
+  const chargeGst = r2((charges * chargeRate) / 100);
+  const goods = r2(lines.reduce((s, l) => s + l.value, 0));
+  const gst = r2(perLine.reduce((s, g) => s + g, 0) + chargeGst);
+  return { known, perLine, chargeGst, chargeRate, goods, gst, total: r2(goods + charges + gst) };
+}
