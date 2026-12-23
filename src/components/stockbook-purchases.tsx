@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { fetchAllRows } from "@/lib/stockbook-fetch-all";
 import { SearchInput } from "@/components/search-input";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
@@ -530,6 +530,14 @@ export function PurchasesPage({
     setLines([{ item_id: "", quantity: 1, rate: 0, manual_extra: 0 }]);
     setFormOpen(true);
   }
+  // "Buy more" from a low-stock item: open a new purchase with that item on the first line.
+  useEffect(() => {
+    if (!search.restock) return;
+    fresh();
+    setLines([{ item_id: search.restock, quantity: 1, rate: 0, manual_extra: 0 }]);
+    onSearchChange({ restock: undefined });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search.restock]);
   function edit() {
     if (!active || !detail.data) return;
     setEditing(active);

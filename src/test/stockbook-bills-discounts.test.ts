@@ -151,3 +151,72 @@ describe("GST in amounts", () => {
     ).toBe(1344);
   });
 });
+
+import { customerBills } from "@/lib/stockbook-ageing";
+
+describe("hamali and freight", () => {
+  const base = {
+    item_id: null,
+    customer_id: "c9",
+    supplier_id: null,
+    quantity: 0,
+    rate: 0,
+    total_amount: 0,
+    payment_amount: 0,
+    direction: "out",
+    created_at: "2026-12-01T06:00:00Z",
+    entry_date: "2026-12-01",
+    salesman_id: null,
+    gst_amount: 0,
+    gst_rate: 0,
+  };
+  const bill = [
+    {
+      ...base,
+      id: "s",
+      kind: "sales",
+      item_id: "i",
+      quantity: 10,
+      rate: 100,
+      total_amount: 1000,
+      gst_amount: 120,
+      gst_rate: 12,
+      bill_no: "B-9",
+    },
+    {
+      ...base,
+      id: "h",
+      kind: "sale_charges",
+      payment_amount: 150,
+      gst_amount: 18,
+      gst_rate: 12,
+      bill_no: "B-9",
+      charge_type: "hamali",
+    },
+    {
+      ...base,
+      id: "f",
+      kind: "sale_charges",
+      payment_amount: 200,
+      bill_no: "B-9",
+      charge_type: "freight",
+    },
+  ];
+  it("adds charges to what the customer owes, on the same bill", () => {
+    expect(customerActivity(bill).get("c9")!.outstanding).toBe(1488);
+    const lines = customerStatement(bill, "c9", () => "Maala");
+    expect(lines.map((l) => l.description)).toEqual([
+      "Sale: Maala 10 × ₹100 + GST 12% (bill B-9)",
+      "Hamali + GST 12% (bill B-9)",
+      "Freight (bill B-9)",
+    ]);
+    const ageing = customerBills(bill, "c9", 15, "2026-12-23");
+    expect(ageing.open).toHaveLength(1);
+    expect(ageing.open[0]).toMatchObject({ bill: "B-9", amount: 1488, open: 1488, overdueDays: 7 });
+  });
+  it("shows a charge's amount with its GST", () => {
+    expect(
+      entryAmount({ kind: "sale_charges", total_amount: 0, payment_amount: 150, gst_amount: 18 }),
+    ).toBe(168);
+  });
+});

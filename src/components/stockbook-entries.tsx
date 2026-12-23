@@ -29,6 +29,8 @@ import {
   cleanSearch,
   entryAmount,
   entryKindLabels,
+  addableKinds,
+  chargeLabels,
   entryKinds,
   entryTotal,
   indiaToday,
@@ -40,6 +42,8 @@ import {
   type EntryKind,
 } from "@/lib/stockbook-entries";
 import { periodOf } from "@/lib/stockbook-analytics";
+import { fetchAllRows } from "@/lib/stockbook-fetch-all";
+import { customerActivity } from "@/lib/stockbook-sales-assist";
 import { printInvoice } from "@/lib/stockbook-invoice-print";
 import { formatRupees, formatIndianNumber } from "@/lib/stockbook";
 import type { Tables } from "@/integrations/supabase/types";
@@ -151,6 +155,11 @@ export function EntriesPage({
   const [salesman, setSalesman] = useState("");
   const [billNo, setBillNo] = useState("");
   const [withGst, setWithGst] = useState(false);
+  const [transport, setTransport] = useState("");
+  const [bilty, setBilty] = useState("");
+  const [hamali, setHamali] = useState("");
+  const [freight, setFreight] = useState("");
+  const [settle, setSettle] = useState(false);
   const [lines, setLines] = useState<BillLine[]>([{ item: "", quantity: "1", rate: "" }]);
   const [customer, setCustomer] = useState("");
   const [supplier, setSupplier] = useState("");
@@ -166,7 +175,8 @@ export function EntriesPage({
       ? access.data.permissions
       : {};
   const owner = access.data?.role === "owner";
-  const permitted = entryKinds.filter((k) => owner || permissions[k] === true);
+  const permitted = addableKinds.filter((k) => owner || permissions[k] === true);
+  const canDiscount = owner || permissions["discounts"] === true;
   const rows = useQuery({
     queryKey: ["stockbook", "entries", search],
     enabled: access.isSuccess,
@@ -202,6 +212,25 @@ export function EntriesPage({
       return r.data;
     },
   });
+  // What the chosen customer owes now, for payments (worked out from their entries).
+  const balance = useQuery({
+    queryKey: ["stockbook", "customer-balance", customer],
+    enabled: open && kind === "payments" && party === "customer" && Boolean(customer),
+    queryFn: async () => {
+      const all = await fetchAllRows((from, to) =>
+        supabase
+          .from("trading_entries")
+          .select(
+            "id,kind,item_id,customer_id,supplier_id,quantity,total_amount,payment_amount,direction,created_at,entry_date,bill_no,gst_amount,gst_rate,with_gst,charge_type",
+          )
+          .eq("customer_id", customer)
+          .is("deleted_at", null)
+          .order("id")
+          .range(from, to),
+      );
+      return customerActivity(all).get(customer)?.outstanding ?? 0;
+    },
+  });
   async function invalidate() {
     await qc.invalidateQueries({ queryKey: ["stockbook"] });
   }
@@ -209,7 +238,11 @@ export function EntriesPage({
     mutationFn: async () => {
       const hasItem = !isMoneyOnly(kind);
       const usesParty = kind !== "adjustments";
-      const customerOnly = kind === "sales" || kind === "discounts" || kind === "write_offs";
+      const customerOnly =
+        kind === "sales" ||
+        kind === "discounts" ||
+        kind === "write_offs" ||
+        kind === "sale_charges";
       const customerId =
         usesParty && (customerOnly || (kind !== "purchases" && party === "customer"))
           ? customer
@@ -230,10 +263,22 @@ export function EntriesPage({
       if (!hasItem && !(amount > 0)) throw new Error("Enter an amount above 0.");
       const takesSalesman =
         salesmanKinds.includes(kind) && (kind !== "returns" || party === "customer");
-      const takesGst = kind === "sales" || (kind === "returns" && party === "customer");
+      const takesGst =
+        kind === "sales" || kind === "sale_charges" || (kind === "returns" && party === "customer");
+      const hamaliAmount = kind === "sales" && !editing ? Number(hamali || 0) : 0;
+      const freightAmount = kind === "sales" && !editing ? Number(freight || 0) : 0;
+      if (hamaliAmount < 0 || freightAmount < 0)
+        throw new Error("Hamali and freight cannot be negative.");
+      const hasCharges = hamaliAmount > 0 || freightAmount > 0;
       const bill =
         billNo.trim() ||
-        (!editing && kind === "sales" && read.lines.length > 1 ? newBillNumber(entryDate) : "");
+        (!editing && kind === "sales" && (read.lines.length > 1 || hasCharges)
+          ? newBillNumber(entryDate)
+          : "");
+      const transportFields =
+        kind === "sales" || kind === "sale_charges"
+          ? { transport_name: transport.trim(), bilty_no: bilty.trim() }
+          : { transport_name: "", bilty_no: "" };
       const base = {
         kind,
         entry_date: entryDate,
@@ -252,27 +297,63 @@ export function EntriesPage({
               : "out"
             : kind === "discounts" || kind === "write_offs"
               ? "in"
-              : direction,
+              : kind === "sale_charges"
+                ? "out"
+                : direction,
         notes,
+        ...transportFields,
       };
-      const rowsToSave = read.lines.map((l) => ({ ...base, ...l }));
+      const rowsToSave: Record<string, unknown>[] = read.lines.map((l) => ({ ...base, ...l }));
+      // Hamali and freight go on the same bill, billed to the customer.
+      const charge = (type: "hamali" | "freight", value: number) => ({
+        ...base,
+        kind: "sale_charges",
+        item_id: null,
+        quantity: 0,
+        rate: 0,
+        payment_amount: value,
+        direction: "out",
+        salesman_id: null,
+        charge_type: type,
+        notes: "",
+      });
+      if (hamaliAmount > 0) rowsToSave.push(charge("hamali", hamaliAmount));
+      if (freightAmount > 0) rowsToSave.push(charge("freight", freightAmount));
+      // "Clear the rest as discount": the payment plus a discount for what is left, saved together.
+      const leftover =
+        !editing && kind === "payments" && party === "customer" && direction === "in" && settle
+          ? Math.round(((balance.data ?? 0) - amount) * 100) / 100
+          : 0;
+      if (leftover > 0)
+        rowsToSave.push({
+          ...base,
+          kind: "discounts",
+          direction: "in",
+          payment_amount: leftover,
+          notes: notes ? `Settled with payment: ${notes}` : "Settled with payment",
+        });
       // All lines of a bill go in one request, so they are saved together or not at all.
       const r = editing
         ? await supabase
             .from("trading_entries")
-            .update(rowsToSave[0]!)
+            .update(rowsToSave[0] as never)
             .eq("id", editing.id)
             .select("id")
-        : await supabase.from("trading_entries").insert(rowsToSave).select("id");
+        : await supabase
+            .from("trading_entries")
+            .insert(rowsToSave as never)
+            .select("id");
       if (r.error) throw r.error;
-      return { count: r.data.length, bill };
+      return { count: read.lines.length, bill, leftover };
     },
-    onSuccess: async ({ count, bill }) => {
+    onSuccess: async ({ count, bill, leftover }) => {
       setOpen(false);
       toast.success(
-        count > 1
-          ? `Bill ${bill} saved with ${count} items.`
-          : "Entry saved. Stock and balances updated.",
+        leftover > 0
+          ? `Payment saved and ${formatRupees(leftover)} recorded as discount. Balance cleared.`
+          : count > 1 || bill
+            ? `Bill ${bill} saved.`
+            : "Entry saved. Stock and balances updated.",
       );
       await invalidate();
     },
@@ -301,6 +382,11 @@ export function EntriesPage({
     setSalesman(row?.salesman_id ?? "");
     setBillNo(row?.bill_no ?? "");
     setWithGst(row?.with_gst ?? false);
+    setTransport(row?.transport_name ?? "");
+    setBilty(row?.bilty_no ?? "");
+    setHamali("");
+    setFreight("");
+    setSettle(false);
     setLines([
       {
         item: row?.item_id ?? "",
@@ -339,7 +425,7 @@ export function EntriesPage({
   const firstLine = lines[0] ?? { item: "", quantity: "0", rate: "0" };
   const total =
     kind === "sales"
-      ? billTotal
+      ? billTotal + (editing ? 0 : Number(hamali || 0) + Number(freight || 0))
       : entryTotal(
           kind,
           Number(firstLine.quantity),
@@ -445,6 +531,10 @@ export function EntriesPage({
                   <p className="mt-1 text-xs text-muted-foreground">
                     {dateLabel(row.entry_date)}
                     {row.bill_no && ` · Bill ${row.bill_no}`}
+                    {row.kind === "sale_charges" &&
+                      ` · ${chargeLabels[row.charge_type ?? ""] ?? "Charge"}`}
+                    {row.transport_name && ` · ${row.transport_name}`}
+                    {row.bilty_no && ` (LR ${row.bilty_no})`}
                     {row.with_gst &&
                       ` · incl. GST ${formatIndianNumber(row.gst_rate)}% (${formatRupees(row.gst_amount)})`}
                     {row.names?.salesman_name && ` · ${row.names.salesman_name}`} ·{" "}
@@ -453,7 +543,9 @@ export function EntriesPage({
                         ? row.direction === "in"
                           ? "Received"
                           : "Paid"
-                        : "Reduces what the customer owes"
+                        : row.kind === "sale_charges"
+                          ? "Added to what the customer owes"
+                          : "Reduces what the customer owes"
                       : `${formatIndianNumber(row.quantity)} ${row.names?.item_unit ?? "units"} · ${formatRupees(row.rate)} per ${row.names?.item_unit ?? "unit"}`}
                   </p>
                   {row.entry_date !== indiaToday(Date.parse(row.created_at)) && (
@@ -553,7 +645,7 @@ export function EntriesPage({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {permitted.map((k) => (
+                  {(kind === "sale_charges" ? [...permitted, kind] : permitted).map((k) => (
                     <SelectItem key={k} value={k}>
                       {entryKindLabels[k]}
                     </SelectItem>
@@ -608,6 +700,7 @@ export function EntriesPage({
               </div>
             )}
             {kind === "sales" ||
+            kind === "sale_charges" ||
             kind === "discounts" ||
             kind === "write_offs" ||
             ((kind === "payments" || kind === "returns") && party === "customer") ? (
@@ -763,7 +856,9 @@ export function EntriesPage({
                     ? "Payment amount"
                     : kind === "discounts"
                       ? "Discount amount"
-                      : "Amount written off"}
+                      : kind === "sale_charges"
+                        ? `${chargeLabels[editing?.charge_type ?? ""] ?? "Charge"} amount`
+                        : "Amount written off"}
                 </Label>
                 <Input
                   id="entry-payment"
@@ -775,11 +870,104 @@ export function EntriesPage({
                   required
                   className="mt-2"
                 />
-                {kind !== "payments" && (
+                {(kind === "discounts" || kind === "write_offs") && (
                   <p className="mt-1 text-xs text-muted-foreground">
                     Reduces what the customer owes{kind === "discounts" ? " and your profit" : ""}.
                   </p>
                 )}
+              </div>
+            )}
+            {(kind === "sales" || kind === "sale_charges") && (
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="entry-transport">Transport company</Label>
+                  <Input
+                    id="entry-transport"
+                    value={transport}
+                    maxLength={80}
+                    placeholder="e.g. VRL Logistics"
+                    onChange={(e) => setTransport(e.target.value)}
+                    className="mt-2"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="entry-bilty">Bilty / LR no.</Label>
+                  <Input
+                    id="entry-bilty"
+                    value={bilty}
+                    maxLength={40}
+                    onChange={(e) => setBilty(e.target.value)}
+                    className="mt-2"
+                  />
+                </div>
+              </div>
+            )}
+            {kind === "sales" && !editing && (
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="entry-hamali">Hamali (customer pays)</Label>
+                  <Input
+                    id="entry-hamali"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={hamali}
+                    placeholder="0"
+                    onChange={(e) => setHamali(e.target.value)}
+                    className="mt-2"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="entry-freight">Freight (if you charge it)</Label>
+                  <Input
+                    id="entry-freight"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={freight}
+                    placeholder="0"
+                    onChange={(e) => setFreight(e.target.value)}
+                    className="mt-2"
+                  />
+                </div>
+                {withGst && (Number(hamali) > 0 || Number(freight) > 0) && (
+                  <p className="col-span-2 text-xs text-muted-foreground">
+                    On a GST bill, hamali and freight get GST at the rate of the bill&apos;s largest
+                    item.
+                  </p>
+                )}
+              </div>
+            )}
+            {kind === "payments" && party === "customer" && direction === "in" && customer && (
+              <div className="space-y-2 rounded-xl border p-3 text-sm">
+                <p>
+                  Balance due:{" "}
+                  <span className="font-semibold">
+                    {balance.isLoading ? "…" : formatRupees(balance.data ?? 0)}
+                  </span>
+                </p>
+                {!editing &&
+                  canDiscount &&
+                  (balance.data ?? 0) > Number(payment || 0) &&
+                  Number(payment || 0) > 0 && (
+                    <label className="flex items-start gap-3">
+                      <input
+                        type="checkbox"
+                        className="mt-1"
+                        checked={settle}
+                        onChange={(e) => setSettle(e.target.checked)}
+                      />
+                      <span>
+                        Clear the rest as discount: record{" "}
+                        <span className="font-semibold">
+                          {formatRupees(
+                            Math.round(((balance.data ?? 0) - Number(payment || 0)) * 100) / 100,
+                          )}
+                        </span>{" "}
+                        as discount allowed, so the balance becomes ₹0.
+                      </span>
+                    </label>
+                  )}
               </div>
             )}
             <div>

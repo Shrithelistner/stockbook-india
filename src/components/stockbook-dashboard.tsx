@@ -378,46 +378,65 @@ function LowStockRow({ item }: { item: ItemRow }) {
         )
       : 100;
   return (
-    <Link
-      to="/items"
-      search={{
-        q: item.name,
-        status: "all",
-        category: "all",
-        sort: "name",
-        direction: "asc",
-        page: 1,
-        view: "cities",
-      }}
-      className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-4 px-5 py-3 transition-colors hover:bg-secondary/45 sm:px-6"
-    >
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gold-soft text-gold-deep">
-          <ArrowDownRight className="size-4" />
-        </span>
-        <div className="min-w-0">
-          <p className="truncate text-xs font-semibold">{item.name}</p>
-          <p className="mt-0.5 truncate text-[10px] text-muted-foreground">
-            {item.category || "Uncategorised"} · Alert at {formatIndianNumber(item.low_stock_alert)}{" "}
-            {formatUnit(item.unit, item.low_stock_alert)}
-          </p>
-        </div>
-      </div>
-      <div className="min-w-[88px] text-right">
-        <p className="text-xs font-bold">
-          {formatIndianNumber(item.current_stock ?? item.opening_stock)}{" "}
-          <span className="font-normal text-muted-foreground">
-            {formatUnit(item.unit, item.current_stock ?? item.opening_stock)}
+    <div className="flex items-center gap-2 pr-3 transition-colors hover:bg-secondary/45 sm:pr-4">
+      <Link
+        to="/items"
+        search={{
+          q: item.name,
+          status: "all",
+          category: "all",
+          sort: "name",
+          direction: "asc",
+          page: 1,
+          view: "cities",
+        }}
+        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-center gap-4 py-3 pl-5 sm:pl-6"
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gold-soft text-gold-deep">
+            <ArrowDownRight className="size-4" />
           </span>
-        </p>
-        <div className="mt-1.5 h-1 w-[88px] overflow-hidden rounded-full bg-muted">
-          <div
-            className={`h-full rounded-full ${percentage <= 40 ? "bg-destructive" : "stockbook-stock-fill"}`}
-            style={{ width: `${percentage}%` }}
-          />
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold">{item.name}</p>
+            <p className="mt-0.5 truncate text-[10px] text-muted-foreground">
+              {item.category || "Uncategorised"} · Alert at{" "}
+              {formatIndianNumber(item.low_stock_alert)}{" "}
+              {formatUnit(item.unit, item.low_stock_alert)}
+            </p>
+          </div>
         </div>
-      </div>
-    </Link>
+        <div className="min-w-[88px] text-right">
+          <p className="text-xs font-bold">
+            {formatIndianNumber(item.current_stock ?? item.opening_stock)}{" "}
+            <span className="font-normal text-muted-foreground">
+              {formatUnit(item.unit, item.current_stock ?? item.opening_stock)}
+            </span>
+          </p>
+          <div className="mt-1.5 h-1 w-[88px] overflow-hidden rounded-full bg-muted">
+            <div
+              className={`h-full rounded-full ${percentage <= 40 ? "bg-destructive" : "stockbook-stock-fill"}`}
+              style={{ width: `${percentage}%` }}
+            />
+          </div>
+        </div>
+      </Link>
+      {/* Restock: opens a new purchase with this item already filled in. */}
+      <Link
+        to="/purchases"
+        search={{
+          q: "",
+          type: "all",
+          status: "active",
+          sort: "newest",
+          page: 1,
+          tab: "purchases",
+          restock: item.id,
+        }}
+        className="shrink-0 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold text-primary hover:bg-card"
+      >
+        Buy more
+      </Link>
+    </div>
   );
 }
 

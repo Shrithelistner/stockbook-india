@@ -1,5 +1,14 @@
-import { billedAmount, entryDay, type AnalyticsEntry } from "@/lib/stockbook-analytics";
+import {
+  billedAmount,
+  chargeAmount,
+  entryDay,
+  type AnalyticsEntry,
+} from "@/lib/stockbook-analytics";
 import { formatIndianNumber, formatRupees } from "@/lib/stockbook";
+
+/** Lines saved together on one bill: goods first, then hamali / freight, then the rest. */
+const lineOrder = (e: { kind: string; charge_type?: string | null }) =>
+  e.kind === "sales" ? 0 : e.kind === "sale_charges" ? (e.charge_type === "hamali" ? 1 : 2) : 3;
 
 export type StatementLine = {
   date: string;
@@ -19,12 +28,15 @@ export function customerStatement(
     .filter(
       (e) =>
         e.customer_id === customerId &&
-        ["sales", "returns", "payments", "discounts", "write_offs"].includes(e.kind),
+        ["sales", "returns", "payments", "discounts", "write_offs", "sale_charges"].includes(
+          e.kind,
+        ),
     )
     .sort(
       (a, b) =>
         entryDay(a).localeCompare(entryDay(b)) ||
         a.created_at.localeCompare(b.created_at) ||
+        lineOrder(a) - lineOrder(b) ||
         a.id.localeCompare(b.id),
     );
   let balance = 0;
@@ -42,6 +54,11 @@ export function customerStatement(
     } else if (e.kind === "returns") {
       credit = billedAmount(e);
       description = `Return: ${itemName(e.item_id)} ${qty}`;
+    } else if (e.kind === "sale_charges") {
+      debit = chargeAmount(e);
+      const name =
+        e.charge_type === "freight" ? "Freight" : e.charge_type === "hamali" ? "Hamali" : "Charges";
+      description = `${name}${Number(e.gst_amount ?? 0) ? ` + GST ${Number(e.gst_rate ?? 0)}%` : ""}${e.bill_no ? ` (bill ${e.bill_no})` : ""}`;
     } else if (e.kind === "discounts") {
       credit = Number(e.payment_amount);
       description = e.bill_no ? `Discount allowed (bill ${e.bill_no})` : "Discount allowed";

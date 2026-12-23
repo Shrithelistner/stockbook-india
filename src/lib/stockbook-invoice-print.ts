@@ -25,9 +25,9 @@ export async function printInvoice(entry: {
     let q = supabase
       .from("trading_entries")
       .select(
-        "id,item_id,quantity,rate,total_amount,gst_rate,gst_amount,entry_date,bill_no,customer_id",
+        "id,kind,item_id,quantity,rate,total_amount,payment_amount,gst_rate,gst_amount,entry_date,bill_no,customer_id,charge_type,transport_name,bilty_no",
       )
-      .eq("kind", "sales")
+      .in("kind", ["sales", "sale_charges"])
       .is("deleted_at", null);
     q =
       entry.bill_no && entry.customer_id
@@ -64,7 +64,27 @@ export async function printInvoice(entry: {
     const itemById = new Map((items.data ?? []).map((i) => [i.id, i]));
 
     const model = invoiceModel(
-      lines.data.map((l) => {
+      // Goods first, then hamali / freight on the same bill.
+      [
+        ...lines.data.filter((l) => l.kind === "sales"),
+        ...lines.data.filter((l) => l.kind !== "sales"),
+      ].map((l) => {
+        if (l.kind === "sale_charges")
+          return {
+            item:
+              l.charge_type === "freight"
+                ? "Freight"
+                : l.charge_type === "hamali"
+                  ? "Hamali (loading charges)"
+                  : "Other charges",
+            hsn: "",
+            unit: "",
+            quantity: 1,
+            rate: Number(l.payment_amount),
+            taxable: Number(l.payment_amount),
+            gstRate: Number(l.gst_rate),
+            gstAmount: Number(l.gst_amount),
+          };
         const it = l.item_id ? itemById.get(l.item_id) : undefined;
         return {
           item: it?.name ?? "Item",
@@ -83,7 +103,8 @@ export async function printInvoice(entry: {
       },
     );
     const c = company.data;
-    const first = lines.data[0]!;
+    const first = lines.data.find((l) => l.kind === "sales") ?? lines.data[0]!;
+    const transport = lines.data.find((l) => l.transport_name || l.bilty_no);
     const date = periodOf(first.entry_date, "day").label;
     const taxHead = model.withGst
       ? model.interstate
@@ -136,7 +157,8 @@ ${c?.gstin ? `<div><b>GSTIN:</b> ${esc(c.gstin)}</div>` : ""}${stateName(c?.stat
 <div>${esc([cityName, stateName(customer.data?.state_id)].filter(Boolean).join(", "))}</div>
 ${customer.data?.gstin ? `<div>GSTIN: ${esc(customer.data.gstin)}</div>` : ""}${customer.data?.phone ? `<div>${esc(customer.data.phone)}</div>` : ""}</div>
 <div class=box><div class=muted>Place of supply</div><b>${esc(stateName(customer.data?.state_id) || "—")}</b>
-${model.withGst ? `<div class=muted>${model.interstate ? "Inter-state supply (IGST)" : "Within state (CGST + SGST)"}</div>` : ""}</div></div>
+${model.withGst ? `<div class=muted>${model.interstate ? "Inter-state supply (IGST)" : "Within state (CGST + SGST)"}</div>` : ""}
+${transport ? `<div style="margin-top:6px">Transport: <b>${esc(transport.transport_name || "—")}</b>${transport.bilty_no ? ` · LR ${esc(transport.bilty_no)}` : ""}</div>` : ""}</div></div>
 <table><thead><tr><th>#</th><th>Item</th>${model.withGst ? "<th>HSN</th>" : ""}<th class=n>Qty</th><th class=n>Rate</th><th class=n>Value</th>${taxHead}<th class=n>Total</th></tr></thead>
 <tbody>${body}</tbody><tfoot>${totals}</tfoot></table>${rates}
 <div class=words><b>In words:</b> ${esc(model.words)}</div>

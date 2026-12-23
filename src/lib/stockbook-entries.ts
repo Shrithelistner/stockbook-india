@@ -6,6 +6,7 @@ export const entryKinds = [
   "adjustments",
   "discounts",
   "write_offs",
+  "sale_charges",
 ] as const;
 export type EntryKind = (typeof entryKinds)[number];
 
@@ -17,10 +18,25 @@ export const entryKindLabels: Record<EntryKind, string> = {
   adjustments: "Stock adjustment",
   discounts: "Discount allowed",
   write_offs: "Bad debt write-off",
+  sale_charges: "Hamali / freight",
+};
+
+/** Types you pick when adding an entry. Hamali and freight are added on the sales bill itself. */
+export const addableKinds = entryKinds.filter((k) => k !== "sale_charges");
+
+export const chargeLabels: Record<string, string> = {
+  hamali: "Hamali",
+  freight: "Freight",
+  other: "Other charge",
 };
 
 /** Entries that move money only (amount in payment_amount, no item). */
-export const moneyOnlyKinds: ReadonlyArray<EntryKind> = ["payments", "discounts", "write_offs"];
+export const moneyOnlyKinds: ReadonlyArray<EntryKind> = [
+  "payments",
+  "discounts",
+  "write_offs",
+  "sale_charges",
+];
 export const isMoneyOnly = (kind: EntryKind) => moneyOnlyKinds.includes(kind);
 /** Entries that may carry a salesman (database rule). */
 export const salesmanKinds: ReadonlyArray<EntryKind> = ["sales", "returns", "discounts"];
@@ -46,9 +62,9 @@ export function entryAmount(row: {
   payment_amount: number;
   gst_amount?: number | null;
 }) {
-  return row.kind === "discounts" || row.kind === "write_offs"
-    ? Number(row.payment_amount)
-    : Number(row.total_amount ?? 0) + Number(row.gst_amount ?? 0);
+  if (row.kind === "discounts" || row.kind === "write_offs") return Number(row.payment_amount);
+  if (row.kind === "sale_charges") return Number(row.payment_amount) + Number(row.gst_amount ?? 0);
+  return Number(row.total_amount ?? 0) + Number(row.gst_amount ?? 0);
 }
 
 export function canChangeEntry(

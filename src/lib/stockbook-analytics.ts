@@ -22,7 +22,13 @@ export type AnalyticsEntry = {
   gst_amount?: number | null;
   gst_rate?: number | null;
   with_gst?: boolean | null;
+  charge_type?: string | null;
 };
+
+/** Hamali or freight billed to the customer: the charge plus any GST on it. */
+export function chargeAmount(e: Pick<AnalyticsEntry, "payment_amount" | "gst_amount">) {
+  return Number(e.payment_amount) + Number(e.gst_amount ?? 0);
+}
 
 /** What the customer pays for a sale or gets back for a return: value plus any GST. */
 export function billedAmount(e: Pick<AnalyticsEntry, "total_amount" | "gst_amount">) {
@@ -274,14 +280,20 @@ export function gstSummary(
   const rows = new Map<string, GstRow>();
   for (const e of entries) {
     if (!e.with_gst || !e.customer_id) continue;
-    const sign = e.kind === "sales" ? 1 : e.kind === "returns" && e.direction === "in" ? -1 : 0;
+    const sign =
+      e.kind === "sales" || e.kind === "sale_charges"
+        ? 1
+        : e.kind === "returns" && e.direction === "in"
+          ? -1
+          : 0;
     if (!sign) continue;
     const p = periodOf(entryDay(e), grain);
     const row = rows.get(p.key) ?? { ...p, taxable: 0, cgst: 0, sgst: 0, igst: 0, tax: 0 };
     const tax = sign * Number(e.gst_amount ?? 0);
     const state = customerState(e.customer_id);
     const interstate = Boolean(companyStateId && state && state !== companyStateId);
-    row.taxable += sign * Number(e.total_amount ?? 0);
+    row.taxable +=
+      sign * (e.kind === "sale_charges" ? Number(e.payment_amount) : Number(e.total_amount ?? 0));
     row.tax += tax;
     if (interstate) row.igst += tax;
     else {

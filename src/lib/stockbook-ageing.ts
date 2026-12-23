@@ -1,5 +1,10 @@
 import { daysBetween } from "@/lib/stockbook-sales-assist";
-import { billedAmount, entryDay, type AnalyticsEntry } from "@/lib/stockbook-analytics";
+import {
+  billedAmount,
+  chargeAmount,
+  entryDay,
+  type AnalyticsEntry,
+} from "@/lib/stockbook-analytics";
 
 /**
  * Matches what a customer has paid (and returns, discounts, write-offs) against their bills.
@@ -59,10 +64,19 @@ export function customerBills(
   const credits: { bill: string | null; amount: number }[] = [];
 
   for (const e of mine) {
-    if (e.kind === "sales" || (e.kind === "payments" && e.direction === "out")) {
+    if (
+      e.kind === "sales" ||
+      e.kind === "sale_charges" ||
+      (e.kind === "payments" && e.direction === "out")
+    ) {
       // A refund paid to the customer is money they owe back, treated like a small bill.
-      const key = e.kind === "sales" ? e.bill_no || `entry:${e.id}` : `refund:${e.id}`;
-      const amount = e.kind === "sales" ? billedAmount(e) : Number(e.payment_amount);
+      const key = e.kind === "payments" ? `refund:${e.id}` : e.bill_no || `entry:${e.id}`;
+      const amount =
+        e.kind === "sales"
+          ? billedAmount(e)
+          : e.kind === "sale_charges"
+            ? chargeAmount(e)
+            : Number(e.payment_amount);
       const b = bills.get(key) ?? { bill: key, date: entryDay(e), amount: 0, open: 0 };
       b.amount += amount;
       b.open += amount;
