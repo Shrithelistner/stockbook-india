@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   Boxes,
   Building2,
+  ClipboardCheck,
   ChartNoAxesCombined,
   ChevronRight,
   CircleHelp,
@@ -36,6 +37,7 @@ const navigation = [
   { title: "Overview", to: "/dashboard", icon: Home, section: "WORKSPACE" },
   { title: "Entries", to: "/entries", icon: Activity, section: "WORKSPACE" },
   { title: "Purchases", to: "/purchases", icon: Store, section: "WORKSPACE" },
+  { title: "Stock count", to: "/stock-count", icon: ClipboardCheck, section: "CATALOGUE" },
   { title: "Items", to: "/items", icon: Package2, section: "CATALOGUE" },
   { title: "Customers", to: "/customers", icon: UsersRound, section: "RELATIONSHIPS" },
   { title: "Suppliers", to: "/suppliers", icon: Store, section: "RELATIONSHIPS" },
@@ -108,6 +110,9 @@ export function StockbookShell({ children }: { children: ReactNode }) {
             </Link>
             <Link to="/purchases" className="text-sm font-semibold text-primary">
               Purchases
+            </Link>
+            <Link to="/stock-count" className="text-sm font-semibold text-primary">
+              Stock count
             </Link>
           </div>
           <button onClick={() => void signOut()} className="text-sm font-semibold text-primary">
@@ -276,6 +281,9 @@ export function StockbookShell({ children }: { children: ReactNode }) {
                 </button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-52">
+                <DropdownMenuItem onSelect={() => void navigate({ to: "/stock-count" })}>
+                  <ClipboardCheck className="mr-2 size-4" /> Stock count
+                </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => void navigate({ to: "/analytics" })}>
                   <ChartNoAxesCombined className="mr-2 size-4" /> Analytics
                 </DropdownMenuItem>
@@ -345,7 +353,7 @@ export function StockbookShell({ children }: { children: ReactNode }) {
         aria-label="Mobile navigation"
       >
         {navigation
-          .filter((item) => item.section !== "OWNER")
+          .filter((item) => item.section !== "OWNER" && item.to !== "/stock-count")
           .map(({ title, to, icon: Icon }) => {
             const active = pathname.startsWith(to);
             return (

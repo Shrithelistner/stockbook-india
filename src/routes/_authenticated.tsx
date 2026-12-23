@@ -15,7 +15,7 @@ export const Route = createFileRoute("/_authenticated")({
     if (!membership?.enabled) throw redirect({ to: "/auth" });
     if (
       membership.role === "staff" &&
-      !["/staff", "/entries", "/purchases"].includes(location.pathname)
+      !["/staff", "/entries", "/purchases", "/stock-count"].includes(location.pathname)
     )
       throw redirect({ to: "/staff" });
     if (membership.role === "owner" && location.pathname === "/staff")
