@@ -112,6 +112,7 @@ export type Database = {
           gstin: string
           owner_id: string
           phone: string
+          state_id: string | null
           updated_at: string
         }
         ComputedFields: never
@@ -124,6 +125,7 @@ export type Database = {
           gstin?: string
           owner_id: string
           phone?: string
+          state_id?: string | null
           updated_at?: string
         }
         Update: {
@@ -135,9 +137,18 @@ export type Database = {
           gstin?: string
           owner_id?: string
           phone?: string
+          state_id?: string | null
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "company_settings_state_id_fkey"
+            columns: ["state_id"]
+            isOneToOne: false
+            referencedRelation: "states"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       customers: {
         Row: {
@@ -257,6 +268,8 @@ export type Database = {
           created_by: string
           deleted_at: string | null
           deleted_by: string | null
+          gst_rate: number
+          hsn_code: string
           id: string
           is_active: boolean
           low_stock_alert: number
@@ -274,6 +287,8 @@ export type Database = {
           created_by?: string
           deleted_at?: string | null
           deleted_by?: string | null
+          gst_rate?: number
+          hsn_code?: string
           id?: string
           is_active?: boolean
           low_stock_alert?: number
@@ -290,6 +305,8 @@ export type Database = {
           created_by?: string
           deleted_at?: string | null
           deleted_by?: string | null
+          gst_rate?: number
+          hsn_code?: string
           id?: string
           is_active?: boolean
           low_stock_alert?: number
@@ -863,6 +880,8 @@ export type Database = {
           deleted_by: string | null
           direction: string
           entry_date: string
+          gst_amount: number
+          gst_rate: number
           id: string
           item_id: string | null
           kind: string
@@ -876,6 +895,7 @@ export type Database = {
           supplier_id: string | null
           total_amount: number | null
           updated_at: string
+          with_gst: boolean
         }
         ComputedFields: never
         Insert: {
@@ -887,6 +907,8 @@ export type Database = {
           deleted_by?: string | null
           direction?: string
           entry_date?: string
+          gst_amount?: number
+          gst_rate?: number
           id?: string
           item_id?: string | null
           kind: string
@@ -900,6 +922,7 @@ export type Database = {
           supplier_id?: string | null
           total_amount?: never
           updated_at?: string
+          with_gst?: boolean
         }
         Update: {
           bill_no?: string | null
@@ -910,6 +933,8 @@ export type Database = {
           deleted_by?: string | null
           direction?: string
           entry_date?: string
+          gst_amount?: number
+          gst_rate?: number
           id?: string
           item_id?: string | null
           kind?: string
@@ -923,6 +948,7 @@ export type Database = {
           supplier_id?: string | null
           total_amount?: never
           updated_at?: string
+          with_gst?: boolean
         }
         Relationships: [
           {
@@ -1140,6 +1166,10 @@ export type Database = {
           name: string
           outstanding: number
         }[]
+      }
+      stockbook_customer_has_gstin: {
+        Args: { p_customer: string }
+        Returns: boolean
       }
       stockbook_customer_salesman: {
         Args: { p_customer: string }
