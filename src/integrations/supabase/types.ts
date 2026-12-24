@@ -884,7 +884,9 @@ export type Database = {
           entry_date: string
           gst_amount: number
           gst_rate: number
+          gst_rate_manual: boolean
           id: string
+          is_opening: boolean
           item_id: string | null
           kind: string
           landed_expense: number
@@ -914,7 +916,9 @@ export type Database = {
           entry_date?: string
           gst_amount?: number
           gst_rate?: number
+          gst_rate_manual?: boolean
           id?: string
+          is_opening?: boolean
           item_id?: string | null
           kind: string
           landed_expense?: number
@@ -943,7 +947,9 @@ export type Database = {
           entry_date?: string
           gst_amount?: number
           gst_rate?: number
+          gst_rate_manual?: boolean
           id?: string
+          is_opening?: boolean
           item_id?: string | null
           kind?: string
           landed_expense?: number
