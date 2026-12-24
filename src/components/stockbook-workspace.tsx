@@ -1160,7 +1160,14 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
               onSubmit={submitRecord}
               className="flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-7"
             >
-              {renderEntityForm(entity, form, setField, locationData, selected !== null)}
+              {renderEntityForm(
+                entity,
+                form,
+                setField,
+                locationData,
+                selected !== null,
+                categories.data ?? [],
+              )}
               {entity === "items" && <ItemValuePreview form={form} />}
               <div className="pb-6 pt-2">
                 <Button type="submit" disabled={saveRecord.isPending} className="w-full">
@@ -1358,6 +1365,7 @@ function renderEntityForm(
   setField: (key: string, value: string | boolean) => void,
   options: LocationOptions | undefined,
   editing: boolean,
+  savedCategories: ReadonlyArray<string> = [],
 ) {
   const textField = (
     key: string,
@@ -1463,11 +1471,70 @@ function renderEntityForm(
       <>
         <div className="grid gap-4 sm:grid-cols-2">
           {textField("name", { placeholder: "e.g. Red bead maala" })}
-          {selectField(
-            "category",
-            STOCKBOOK_CATEGORIES.map((category) => ({ value: category, label: category })),
-            "Choose a category",
-          )}
+          {(() => {
+            // Built-in categories, plus any you have added before, plus "add a new one".
+            const current = asText(form["category"]).trim();
+            const known = [
+              ...new Set([
+                ...STOCKBOOK_CATEGORIES,
+                ...savedCategories,
+                ...(current ? [current] : []),
+              ]),
+            ].sort((a, b) => a.localeCompare(b));
+            const adding = form["category_mode"] === "new";
+            return (
+              <div className="space-y-2" key="category">
+                <Label htmlFor="record-category">{fieldLabels["category"] ?? "Category"}</Label>
+                {adding ? (
+                  <div className="flex gap-2">
+                    <Input
+                      id="record-category"
+                      autoFocus
+                      required
+                      maxLength={40}
+                      placeholder="New category, e.g. Kalash"
+                      value={asText(form["category"])}
+                      onChange={(event) => setField("category", event.target.value)}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setField("category_mode", "");
+                        setField("category", "");
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                ) : (
+                  <Select
+                    value={current}
+                    onValueChange={(value) => {
+                      if (value === "__new") {
+                        setField("category_mode", "new");
+                        setField("category", "");
+                      } else setField("category", value);
+                    }}
+                    required
+                  >
+                    <SelectTrigger id="record-category" className="h-10">
+                      <SelectValue placeholder="Choose a category" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {known.map((category) => (
+                        <SelectItem key={category} value={category}>
+                          {category}
+                        </SelectItem>
+                      ))}
+                      <SelectItem value="__new">+ Add a new category</SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
+              </div>
+            );
+          })()}
         </div>
         <div className="rounded-xl border border-primary/15 bg-primary/5 p-3.5">
           <div className="flex gap-2.5">

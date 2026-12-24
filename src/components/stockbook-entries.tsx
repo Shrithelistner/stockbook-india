@@ -122,6 +122,8 @@ function RecordPicker({
           {result.data?.map((r) => (
             <SelectItem key={r.id} value={r.id}>
               {r.name}
+              {"current_stock" in r &&
+                ` · ${formatIndianNumber(Number(r.current_stock))} ${"unit" in r ? r.unit : ""} in stock`}
             </SelectItem>
           ))}
         </SelectContent>
@@ -790,6 +792,13 @@ export function EntriesPage({
                 </div>
               )}
             </div>
+            {kind === "sales" && !editing && entryDate < indiaToday() && (
+              <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+                Entering an old bill? Enter the <b>purchases</b> for that period first. A
+                sale&apos;s cost is fixed when you save it, using the stock bought up to its date
+                that is already in the app.
+              </p>
+            )}
             {(kind === "payments" || kind === "returns" || kind === "balance_adjustments") && (
               <div>
                 <Label htmlFor="entry-party">Party type</Label>

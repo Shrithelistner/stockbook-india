@@ -65,6 +65,7 @@ export function SalesAssistPage() {
   });
   const settings = asSalesAssistSettings(prefs.data?.["sales_assist"]);
   const [search, setSearch] = useState("");
+  const [city, setCity] = useState("all");
   const [selected, setSelected] = useState<string | null>(null);
   const [itemId, setItemId] = useState("");
 
@@ -105,16 +106,22 @@ export function SalesAssistPage() {
   if (owner.isError || !data)
     return <p role="alert">Sales Assist could not load. Please refresh.</p>;
 
+  // One search (name or city) and one city filter, used on every tab.
   const q = search.trim().toLowerCase();
-  const matches = rows.filter(
-    (r) => !q || r.customer.name.toLowerCase().includes(q) || r.city.toLowerCase().includes(q),
+  const cities = [...new Set(rows.map((r) => r.city).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b),
   );
-  const toCall = rows
+  const matches = rows.filter(
+    (r) =>
+      (!q || r.customer.name.toLowerCase().includes(q) || r.city.toLowerCase().includes(q)) &&
+      (city === "all" || r.city === city),
+  );
+  const toCall = matches
     .filter((r) => r.status.overdue)
     .sort(
       (a, b) => (b.status.since ?? 0) - b.status.limit - ((a.status.since ?? 0) - a.status.limit),
     );
-  const dues = rows
+  const dues = matches
     .filter((r) => r.ageing.overdue > 0)
     .sort((a, b) => b.ageing.overdue - a.ageing.overdue);
   const dueTotals = Object.fromEntries(
@@ -177,11 +184,39 @@ export function SalesAssistPage() {
         />
       </header>
 
+      <div className="flex flex-wrap items-center gap-3">
+        <SearchInput
+          aria-label="Search customers by name or city"
+          placeholder="Search by customer name or city…"
+          value={search}
+          onCommit={setSearch}
+          className="max-w-sm"
+        />
+        <Select value={city} onValueChange={setCity}>
+          <SelectTrigger aria-label="Filter by city" className="w-48">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">All cities</SelectItem>
+            {cities.map((c) => (
+              <SelectItem key={c} value={c}>
+                {c}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {(q || city !== "all") && (
+          <span className="text-xs text-muted-foreground">
+            {matches.length} of {rows.length} customers
+          </span>
+        )}
+      </div>
+
       <Tabs defaultValue="call">
         <TabsList className="flex-wrap">
           <TabsTrigger value="call">To call today ({toCall.length})</TabsTrigger>
           <TabsTrigger value="payments">Overdue bills ({dues.length})</TabsTrigger>
-          <TabsTrigger value="all">All customers</TabsTrigger>
+          <TabsTrigger value="all">All customers ({matches.length})</TabsTrigger>
           <TabsTrigger value="item">Who bought this item</TabsTrigger>
         </TabsList>
 
@@ -274,13 +309,6 @@ export function SalesAssistPage() {
         </TabsContent>
 
         <TabsContent value="all" className="mt-4 space-y-3">
-          <SearchInput
-            aria-label="Search customers"
-            placeholder="Search by name or city…"
-            value={search}
-            onCommit={setSearch}
-            className="max-w-sm"
-          />
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {matches.map((r) => (
               <Card key={r.customer.id} r={r} />
