@@ -13,6 +13,36 @@ const money = (n: number) =>
  * Owner only: opens a printable tax invoice (or plain bill) for every line of a sales bill.
  * The window is opened straight away so the browser does not block it, then filled in.
  */
+type InvoiceLine = {
+  kind: string;
+  quantity: number;
+  rate: number;
+  total_amount: number | null;
+  payment_amount: number;
+  gst_rate: number;
+  gst_amount: number;
+  charge_type: string | null;
+  entry_date: string;
+  bill_no: string | null;
+  transport_name: string;
+  bilty_no: string;
+  item_name: string | null;
+  item_unit: string | null;
+  hsn_code: string | null;
+};
+type InvoiceParty = {
+  name?: string;
+  phone?: string;
+  gstin?: string | null;
+  state_id?: string | null;
+  state_name?: string | null;
+  city_name?: string | null;
+  company_name?: string;
+  address?: string;
+  email?: string;
+};
+type InvoiceData = { lines: InvoiceLine[]; customer: InvoiceParty; company: InvoiceParty };
+
 export async function printInvoice(entry: {
   id: string;
   bill_no: string | null;
@@ -22,46 +52,22 @@ export async function printInvoice(entry: {
   if (!w) throw new Error("Allow pop-ups to print the invoice.");
   w.document.write("<p style='font-family:system-ui;padding:24px'>Preparing invoice…</p>");
   try {
-    let q = supabase
-      .from("trading_entries")
-      .select(
-        "id,kind,item_id,quantity,rate,total_amount,payment_amount,gst_rate,gst_amount,entry_date,bill_no,customer_id,charge_type,transport_name,bilty_no",
-      )
-      .in("kind", ["sales", "sale_charges"])
-      .is("deleted_at", null);
-    q =
-      entry.bill_no && entry.customer_id
-        ? q.eq("bill_no", entry.bill_no).eq("customer_id", entry.customer_id)
-        : q.eq("id", entry.id);
-    const lines = await q.order("created_at").order("id");
-    if (lines.error) throw lines.error;
-    if (!lines.data.length) throw new Error("This bill has no sale lines.");
-    const itemIds = [
-      ...new Set(lines.data.map((l) => l.item_id).filter((x): x is string => Boolean(x))),
-    ];
-    const [items, customer, company] = await Promise.all([
-      supabase.from("items").select("id,name,unit,hsn_code").in("id", itemIds),
-      supabase
-        .from("customers")
-        .select("name,phone,gstin,state_id,city_id")
-        .eq("id", entry.customer_id ?? "")
-        .maybeSingle(),
-      supabase.from("company_settings").select("*").maybeSingle(),
-    ]);
-    if (items.error || customer.error || company.error)
-      throw items.error ?? customer.error ?? company.error;
-    const stateIds = [customer.data?.state_id, company.data?.state_id].filter((x): x is string =>
-      Boolean(x),
-    );
-    const cityIds = [customer.data?.city_id].filter((x): x is string => Boolean(x));
-    const [states, cities] = await Promise.all([
-      supabase.from("states").select("id,name").in("id", stateIds),
-      supabase.from("cities").select("id,name").in("id", cityIds),
-    ]);
+    // One database call returns the bill's lines, the customer and your company details. It works
+    // for staff too, without giving them access to the customer or item lists.
+    const r = await supabase.rpc("stockbook_invoice_data", { p_entry: entry.id });
+    if (r.error) throw r.error;
+    const data = r.data as unknown as InvoiceData;
+    if (!data.lines.length) throw new Error("This bill has no sale lines.");
+    const lines = { data: data.lines };
+    const customer = { data: data.customer };
+    const company = { data: data.company };
     const stateName = (id: string | null | undefined) =>
-      states.data?.find((s) => s.id === id)?.name ?? "";
-    const cityName = cities.data?.find((c) => c.id === customer.data?.city_id)?.name ?? "";
-    const itemById = new Map((items.data ?? []).map((i) => [i.id, i]));
+      id && id === data.customer.state_id
+        ? (data.customer.state_name ?? "")
+        : id && id === data.company.state_id
+          ? (data.company.state_name ?? "")
+          : "";
+    const cityName = data.customer.city_name ?? "";
 
     const model = invoiceModel(
       // Goods first, then hamali / freight on the same bill.
@@ -85,7 +91,11 @@ export async function printInvoice(entry: {
             gstRate: Number(l.gst_rate),
             gstAmount: Number(l.gst_amount),
           };
-        const it = l.item_id ? itemById.get(l.item_id) : undefined;
+        const it = {
+          name: l.item_name ?? "Item",
+          unit: l.item_unit ?? "",
+          hsn_code: l.hsn_code ?? "",
+        };
         return {
           item: it?.name ?? "Item",
           hsn: it?.hsn_code ?? "",

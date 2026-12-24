@@ -1,0 +1,289 @@
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Check, ChevronsUpDown, UserPlus } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { supabase } from "@/integrations/supabase/client";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { formatIndianNumber, formatRupees } from "@/lib/stockbook";
+
+type PickerType = "item" | "customer" | "supplier";
+type Option = { id: string; name: string; detail: string };
+
+async function search(type: PickerType, q: string): Promise<Option[]> {
+  const args = { p_query: q, p_offset: 0 };
+  if (type === "item") {
+    const r = await supabase.rpc("stockbook_stock", args);
+    if (r.error) throw r.error;
+    return r.data.map((i) => ({
+      id: i.id,
+      name: i.name,
+      detail: `${formatIndianNumber(Number(i.current_stock))} ${i.unit} in stock`,
+    }));
+  }
+  if (type === "customer") {
+    const r = await supabase.rpc("stockbook_customer_balances", args);
+    if (r.error) throw r.error;
+    return r.data.map((c) => ({
+      id: c.id,
+      name: c.name,
+      detail: Number(c.outstanding) ? `owes ${formatRupees(Number(c.outstanding))}` : "",
+    }));
+  }
+  const r = await supabase.rpc("stockbook_supplier_names", args);
+  if (r.error) throw r.error;
+  return r.data.map((s) => ({ id: s.id, name: s.name, detail: "" }));
+}
+
+/**
+ * One box to search and pick an item, customer or supplier. Type a few letters, tap the name.
+ * Customers can also be added from here without leaving the bill.
+ */
+export function RecordPicker({
+  type,
+  value,
+  onChange,
+  selectedLabel,
+}: {
+  type: PickerType;
+  value: string;
+  onChange: (id: string) => void;
+  /** Name to show for an already chosen record (e.g. when editing an entry). */
+  selectedLabel?: string | null | undefined;
+}) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState("");
+  const q = useDebouncedValue(typed);
+  const [names, setNames] = useState<Record<string, string>>({});
+  const [adding, setAdding] = useState(false);
+  const result = useQuery({
+    queryKey: ["stockbook", "entry-picker", type, q],
+    enabled: open,
+    queryFn: () => search(type, q),
+  });
+  const label = type === "item" ? "Item" : type === "customer" ? "Customer" : "Supplier";
+  const shown = value ? (names[value] ?? selectedLabel ?? "") : "";
+  const pick = (id: string, name: string) => {
+    setNames((n) => ({ ...n, [id]: name }));
+    onChange(id);
+    setOpen(false);
+    setTyped("");
+  };
+
+  return (
+    <div className="space-y-2">
+      <Label htmlFor={`entry-${type}`}>{label}</Label>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <Button
+            id={`entry-${type}`}
+            type="button"
+            variant="outline"
+            role="combobox"
+            aria-expanded={open}
+            className="h-10 w-full justify-between font-normal"
+          >
+            <span className={shown ? "truncate" : "truncate text-muted-foreground"}>
+              {shown || (value ? `Chosen ${type}` : `Search and choose ${type}`)}
+            </span>
+            <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent className="w-[--radix-popover-trigger-width] min-w-72 p-0" align="start">
+          <Command shouldFilter={false}>
+            <CommandInput
+              placeholder={`Type ${type} name…`}
+              value={typed}
+              onValueChange={setTyped}
+            />
+            <CommandList>
+              {result.isLoading ? (
+                <p className="p-3 text-sm text-muted-foreground">Searching…</p>
+              ) : result.isError ? (
+                <p className="p-3 text-sm text-destructive">Could not load. Try again.</p>
+              ) : (
+                <>
+                  <CommandEmpty>No {type} found.</CommandEmpty>
+                  <CommandGroup>
+                    {result.data?.map((o) => (
+                      <CommandItem key={o.id} value={o.id} onSelect={() => pick(o.id, o.name)}>
+                        <Check
+                          className={`size-4 ${o.id === value ? "opacity-100" : "opacity-0"}`}
+                        />
+                        <span className="flex-1 truncate">{o.name}</span>
+                        {o.detail && (
+                          <span className="text-xs text-muted-foreground">{o.detail}</span>
+                        )}
+                      </CommandItem>
+                    ))}
+                  </CommandGroup>
+                  {(result.data?.length ?? 0) >= 25 && (
+                    <p className="px-3 pb-2 text-xs text-muted-foreground">
+                      Showing the first 25. Type more letters to narrow it down.
+                    </p>
+                  )}
+                </>
+              )}
+            </CommandList>
+          </Command>
+          {type === "customer" && (
+            <button
+              type="button"
+              className="flex w-full items-center gap-2 border-t px-3 py-2.5 text-sm font-semibold text-primary hover:bg-accent"
+              onClick={() => {
+                setOpen(false);
+                setAdding(true);
+              }}
+            >
+              <UserPlus className="size-4" /> New customer
+            </button>
+          )}
+        </PopoverContent>
+      </Popover>
+      {adding && (
+        <QuickAddCustomer
+          initialName={typed}
+          onCancel={() => setAdding(false)}
+          onAdded={(id, name) => {
+            setAdding(false);
+            pick(id, name);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function QuickAddCustomer({
+  initialName,
+  onAdded,
+  onCancel,
+}: {
+  initialName: string;
+  onAdded: (id: string, name: string) => void;
+  onCancel: () => void;
+}) {
+  const qc = useQueryClient();
+  const [name, setName] = useState(initialName);
+  const [phone, setPhone] = useState("");
+  const [city, setCity] = useState("");
+  const [gstin, setGstin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const cities = useQuery({
+    queryKey: ["stockbook", "city-options"],
+    queryFn: async () => {
+      const r = await supabase.rpc("stockbook_city_options");
+      if (r.error) throw r.error;
+      return r.data;
+    },
+  });
+
+  async function save() {
+    if (!name.trim()) {
+      toast.error("Enter the customer name.");
+      return;
+    }
+    if (!city) {
+      toast.error("Choose the city.");
+      return;
+    }
+    setBusy(true);
+    const r = await supabase.rpc("stockbook_quick_add_customer", {
+      p_name: name.trim(),
+      p_phone: phone.trim(),
+      p_city: city,
+      p_gstin: gstin.trim(),
+    });
+    setBusy(false);
+    if (r.error) {
+      toast.error(r.error.message);
+      return;
+    }
+    toast.success(`${name.trim()} added.`);
+    await qc.invalidateQueries({ queryKey: ["stockbook", "entry-picker", "customer"] });
+    onAdded(r.data, name.trim());
+  }
+
+  return (
+    <div className="space-y-3 rounded-xl border border-primary/30 bg-primary/5 p-3">
+      <p className="text-sm font-semibold">New customer</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="space-y-1">
+          <Label htmlFor="quick-name" className="text-xs">
+            Name
+          </Label>
+          <Input id="quick-name" value={name} onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="quick-phone" className="text-xs">
+            Mobile (optional)
+          </Label>
+          <Input
+            id="quick-phone"
+            inputMode="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="quick-city" className="text-xs">
+            City
+          </Label>
+          <Select value={city} onValueChange={setCity}>
+            <SelectTrigger id="quick-city">
+              <SelectValue placeholder={cities.isLoading ? "Loading…" : "Choose city"} />
+            </SelectTrigger>
+            <SelectContent>
+              {cities.data?.map((c) => (
+                <SelectItem key={c.id} value={c.id}>
+                  {c.name}, {c.state_name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor="quick-gstin" className="text-xs">
+            GSTIN (optional)
+          </Label>
+          <Input
+            id="quick-gstin"
+            maxLength={15}
+            value={gstin}
+            onChange={(e) => setGstin(e.target.value.toUpperCase())}
+          />
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        City not in the list? The owner can add it under Locations. Other details can be filled in
+        later under Customers.
+      </p>
+      <div className="flex gap-2">
+        <Button type="button" size="sm" disabled={busy} onClick={() => void save()}>
+          {busy ? "Adding…" : "Add customer"}
+        </Button>
+        <Button type="button" size="sm" variant="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  );
+}

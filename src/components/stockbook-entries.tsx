@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { RecordPicker } from "@/components/stockbook-record-picker";
 import { Link } from "@tanstack/react-router";
 import {
   AlertDialog,
@@ -10,7 +11,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { SearchInput } from "@/components/search-input";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Plus, Pencil, Archive, Printer, ReceiptText, Trash2 } from "lucide-react";
@@ -75,83 +75,6 @@ function entryNames(row: EntryWithNames) {
 }
 const dateLabel = (date: string) => periodOf(date, "day").label;
 type EntrySearch = { q: string; kind: string; status: string; sort: string; page: number };
-function RecordPicker({
-  type,
-  value,
-  onChange,
-}: {
-  type: "item" | "customer" | "supplier";
-  value: string;
-  onChange: (value: string) => void;
-}) {
-  const [typed, setQ] = useState("");
-  const q = useDebouncedValue(typed);
-  const [page, setPage] = useState(0);
-  const result = useQuery({
-    queryKey: ["stockbook", "entry-picker", type, q, page],
-    queryFn: async () => {
-      const args = { p_query: q, p_offset: page * 25 };
-      const r =
-        type === "item"
-          ? await supabase.rpc("stockbook_stock", args)
-          : type === "customer"
-            ? await supabase.rpc("stockbook_customer_balances", args)
-            : await supabase.rpc("stockbook_supplier_names", args);
-      if (r.error) throw r.error;
-      return r.data;
-    },
-  });
-  const label = type === "item" ? "Item" : type === "customer" ? "Customer" : "Supplier";
-  return (
-    <div className="space-y-2">
-      <Label htmlFor={`entry-${type}`}>{label}</Label>
-      <Input
-        aria-label={`Find ${type}`}
-        placeholder={`Find ${type} by name`}
-        value={typed}
-        onChange={(e) => {
-          setQ(e.target.value);
-          setPage(0);
-        }}
-      />
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id={`entry-${type}`}>
-          <SelectValue placeholder={`Choose ${type}`} />
-        </SelectTrigger>
-        <SelectContent>
-          {result.data?.map((r) => (
-            <SelectItem key={r.id} value={r.id}>
-              {r.name}
-              {"current_stock" in r &&
-                ` · ${formatIndianNumber(Number(r.current_stock))} ${"unit" in r ? r.unit : ""} in stock`}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {result.isError && <p className="text-xs text-destructive">Options could not load.</p>}
-      <div className="flex gap-2">
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={page === 0}
-          onClick={() => setPage(page - 1)}
-        >
-          Previous {type}s
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          disabled={(result.data?.length ?? 0) < 25}
-          onClick={() => setPage(page + 1)}
-        >
-          More {type}s
-        </Button>
-      </div>
-    </div>
-  );
-}
 export function EntriesPage({
   search,
   onSearchChange,
@@ -163,7 +86,8 @@ export function EntriesPage({
   const qc = useQueryClient();
   const access = useQuery({ queryKey: ["stockbook", "access", user?.id], queryFn: loadAccess });
   const [open, setOpen] = useState(false);
-  const [editing, setEditing] = useState<Entry | null>(null);
+  const [editing, setEditing] = useState<EntryWithNames | null>(null);
+  const editingNames = editing?.names;
   const [kind, setKind] = useState<EntryKind>("sales");
   const [entryDate, setEntryDate] = useState(indiaToday());
   const [salesman, setSalesman] = useState("");
@@ -189,7 +113,10 @@ export function EntriesPage({
       ? access.data.permissions
       : {};
   const owner = access.data?.role === "owner";
-  const permitted = addableKinds.filter((k) => owner || permissions[k] === true);
+  // Purchases are entered on the Purchases page (with charges and supplier bills), not here.
+  const permitted = addableKinds.filter(
+    (k) => k !== "purchases" && (owner || permissions[k] === true),
+  );
   const canDiscount = owner || permissions["discounts"] === true;
   const rows = useQuery({
     queryKey: ["stockbook", "entries", search],
@@ -406,7 +333,7 @@ export function EntriesPage({
     onError: (e) => toast.error(e.message),
   });
   const [confirm, setConfirm] = useState<EntryWithNames | null>(null);
-  function show(row: Entry | null) {
+  function show(row: EntryWithNames | null) {
     setEditing(row);
     setKind((row?.kind as EntryKind) ?? permitted[0] ?? "sales");
     setEntryDate(row?.entry_date ?? indiaToday());
@@ -625,7 +552,7 @@ export function EntriesPage({
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="mr-2 font-bold">{formatRupees(entryAmount(row))}</span>
-                  {owner && row.kind === "sales" && !row.deleted_at && (
+                  {(row.kind === "sales" || row.kind === "sale_charges") && !row.deleted_at && (
                     <Button
                       variant="outline"
                       size="sm"
@@ -752,7 +679,10 @@ export function EntriesPage({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {(kind === "sale_charges" ? [...permitted, kind] : permitted).map((k) => (
+                  {(kind === "sale_charges" || kind === "purchases"
+                    ? [...permitted, kind]
+                    : permitted
+                  ).map((k) => (
                     <SelectItem key={k} value={k}>
                       {entryKindLabels[k]}
                     </SelectItem>
@@ -822,12 +752,18 @@ export function EntriesPage({
               <RecordPicker
                 type="customer"
                 value={customer}
+                selectedLabel={editingNames?.customer_name}
                 onChange={(id) => void chooseCustomer(id)}
               />
             ) : kind === "purchases" ||
               ((kind === "payments" || kind === "returns" || kind === "balance_adjustments") &&
                 party === "supplier") ? (
-              <RecordPicker type="supplier" value={supplier} onChange={setSupplier} />
+              <RecordPicker
+                type="supplier"
+                value={supplier}
+                selectedLabel={editingNames?.supplier_name}
+                onChange={setSupplier}
+              />
             ) : null}
             {showSalesman && (
               <div>
@@ -921,6 +857,7 @@ export function EntriesPage({
                   <RecordPicker
                     type="item"
                     value={line.item}
+                    selectedLabel={n === 0 ? editingNames?.item_name : undefined}
                     onChange={(item) => updateLine(n, { item })}
                   />
                   <div className="grid grid-cols-2 gap-4">

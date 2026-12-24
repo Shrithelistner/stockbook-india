@@ -141,3 +141,75 @@ describe("statement for a date range", () => {
     );
   });
 });
+
+import { asSalesAssistSettings as settingsOf, todaySummary } from "@/lib/stockbook-sales-assist";
+
+describe("today on the dashboard", () => {
+  it("adds up today's bills, money in, customers to call and overdue", () => {
+    const today = "2026-12-24";
+    const rows = [
+      e({
+        id: "t1",
+        kind: "sales",
+        quantity: 2,
+        rate: 100,
+        total_amount: 200,
+        created_at: `${today}T06:00:00Z`,
+      }),
+      {
+        ...e({
+          id: "t2",
+          kind: "sales",
+          quantity: 1,
+          rate: 50,
+          total_amount: 50,
+          created_at: `${today}T06:00:00Z`,
+        }),
+        bill_no: "B-7",
+      },
+      {
+        ...e({
+          id: "t3",
+          kind: "sale_charges",
+          payment_amount: 30,
+          created_at: `${today}T06:00:00Z`,
+        }),
+        bill_no: "B-7",
+      },
+      e({
+        id: "t4",
+        kind: "payments",
+        payment_amount: 400,
+        direction: "in",
+        created_at: `${today}T08:00:00Z`,
+      }),
+      e({
+        id: "t5",
+        kind: "sales",
+        customer_id: "c2",
+        quantity: 1,
+        rate: 10,
+        total_amount: 10,
+        created_at: "2026-10-01T06:00:00Z",
+      }),
+    ];
+    const s = todaySummary(
+      rows,
+      [
+        { id: "c1", credit_days: 0 },
+        { id: "c2", credit_days: 0 },
+      ],
+      settingsOf({}),
+      today,
+      (id) => (id === "c2" ? 10 : 0),
+    );
+    expect(s).toEqual({
+      sales: 280,
+      bills: 2,
+      collected: 400,
+      toCall: 1,
+      overdue: 10,
+      overdueCustomers: 1,
+    });
+  });
+});

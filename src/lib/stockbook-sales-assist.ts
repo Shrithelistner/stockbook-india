@@ -167,3 +167,50 @@ export function itemBuyers(
     .map(({ lastAt: _lastAt, ...b }) => b)
     .sort((a, b) => b.lastDate.localeCompare(a.lastDate));
 }
+
+/** The Dashboard's "Today" numbers. */
+export function todaySummary(
+  entries: ReadonlyArray<AnalyticsEntry>,
+  customers: ReadonlyArray<{ id: string; credit_days: number }>,
+  settings: SalesAssistSettings,
+  today: string,
+  overdueFor: (customerId: string, creditDays: number) => number,
+) {
+  let sales = 0;
+  let collected = 0;
+  const bills = new Set<string>();
+  for (const e of entries) {
+    if (entryDay(e) !== today) continue;
+    if (e.kind === "sales") {
+      sales += billedAmount(e);
+      bills.add(e.bill_no || e.id);
+    } else if (e.kind === "sale_charges") sales += chargeAmount(e);
+    else if (e.kind === "payments" && e.direction === "in" && e.customer_id)
+      collected += Number(e.payment_amount);
+  }
+  const activity = customerActivity(entries);
+  let toCall = 0;
+  let overdue = 0;
+  let overdueCustomers = 0;
+  for (const c of customers) {
+    if (
+      reorderStatus(activity.get(c.id), settings.customers[c.id], settings.default_days, today)
+        .overdue
+    )
+      toCall += 1;
+    const o = overdueFor(c.id, c.credit_days);
+    if (o > 0) {
+      overdue += o;
+      overdueCustomers += 1;
+    }
+  }
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  return {
+    sales: r2(sales),
+    bills: bills.size,
+    collected: r2(collected),
+    toCall,
+    overdue: r2(overdue),
+    overdueCustomers,
+  };
+}

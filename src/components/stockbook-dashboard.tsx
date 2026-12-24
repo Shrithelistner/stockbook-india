@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { TodaySummary } from "@/components/stockbook-today";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowDownRight,
@@ -117,6 +118,8 @@ export function DashboardPage() {
           </Link>
         </div>
       </div>
+
+      <TodaySummary />
 
       {overview.isLoading ? (
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
