@@ -134,6 +134,13 @@
       "when": 1798134535801,
       "tag": "0018_opening_balances_adjustments",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798136382500,
+      "tag": "0019_staff_invoices_quick_customers",
+      "breakpoints": true
     }
   ]
 }
