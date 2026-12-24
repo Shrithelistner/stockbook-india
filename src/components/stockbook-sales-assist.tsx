@@ -18,6 +18,13 @@ import {
 } from "@/components/ui/select";
 import { SearchInput } from "@/components/search-input";
 import { ageingBuckets, customerBills } from "@/lib/stockbook-ageing";
+import {
+  buyersOf,
+  newStockMessage,
+  whatToOffer,
+  winBack,
+  type OfferRow,
+} from "@/lib/stockbook-insights";
 import { ownerDataQuery } from "@/lib/stockbook-owner-data";
 import { supabase } from "@/integrations/supabase/client";
 import { useStockbookAuth } from "@/hooks/use-stockbook-auth";
@@ -124,6 +131,9 @@ export function SalesAssistPage() {
   const dues = matches
     .filter((r) => r.ageing.overdue > 0)
     .sort((a, b) => b.ageing.overdue - a.ageing.overdue);
+  const winBackRows = winBack(data.entries, now).filter((w) =>
+    matches.some((m) => m.customer.id === w.customer_id),
+  );
   const dueTotals = Object.fromEntries(
     ageingBuckets.map((b) => [b.key, dues.reduce((sum, r) => sum + r.ageing.buckets[b.key], 0)]),
   );
@@ -218,6 +228,8 @@ export function SalesAssistPage() {
           <TabsTrigger value="payments">Overdue bills ({dues.length})</TabsTrigger>
           <TabsTrigger value="all">All customers ({matches.length})</TabsTrigger>
           <TabsTrigger value="item">Who bought this item</TabsTrigger>
+          <TabsTrigger value="winback">Win back ({winBackRows.length})</TabsTrigger>
+          <TabsTrigger value="newstock">New stock alert</TabsTrigger>
         </TabsList>
 
         <TabsContent value="call" className="mt-4">
@@ -316,6 +328,70 @@ export function SalesAssistPage() {
           </div>
         </TabsContent>
 
+        <TabsContent value="winback" className="mt-4 space-y-3">
+          <p className="text-xs text-muted-foreground">
+            Customers who bought at least ₹5,000 in the 9 months before and have bought at least
+            half less in the last 90 days. Call them before they move to another supplier.
+          </p>
+          {winBackRows.length === 0 ? (
+            <p className="text-sm text-muted-foreground">No customers are buying much less. 🎉</p>
+          ) : (
+            <div className="overflow-auto rounded-xl border bg-card">
+              <table className="w-full text-sm">
+                <thead className="text-left text-xs text-muted-foreground">
+                  <tr>
+                    {["Customer", "Usual per 90 days", "Last 90 days", "Drop", "Last order"].map(
+                      (h, i) => (
+                        <th
+                          key={h}
+                          className={`border-b p-2 font-semibold ${i ? "text-right" : ""}`}
+                        >
+                          {h}
+                        </th>
+                      ),
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {winBackRows.map((w) => (
+                    <tr key={w.customer_id} className="border-b last:border-0">
+                      <td className="p-2">
+                        <button
+                          type="button"
+                          className="font-medium text-primary"
+                          onClick={() => setSelected(w.customer_id)}
+                        >
+                          {data.customers.get(w.customer_id)?.name ?? "Unknown"}
+                        </button>
+                      </td>
+                      <td className="p-2 text-right tabular-nums">
+                        {formatRupees(Math.round(w.before))}
+                      </td>
+                      <td className="p-2 text-right tabular-nums">
+                        {formatRupees(Math.round(w.recent))}
+                      </td>
+                      <td className="p-2 text-right font-semibold tabular-nums text-red-700 dark:text-red-300">
+                        −{formatIndianNumber(Math.round(w.dropPct))}%
+                      </td>
+                      <td className="p-2 text-right">{niceDate(w.lastOrder)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </TabsContent>
+
+        <TabsContent value="newstock" className="mt-4 space-y-3">
+          <NewStockAlert
+            items={items}
+            entries={data.entries}
+            customers={data.customers}
+            companyName={company.data ?? ""}
+            visible={(id) => matches.some((m) => m.customer.id === id)}
+          />
+        </TabsContent>
+
         <TabsContent value="item" className="mt-4 space-y-3">
           <Select value={itemId} onValueChange={setItemId}>
             <SelectTrigger aria-label="Choose item" className="max-w-sm">
@@ -389,6 +465,13 @@ export function SalesAssistPage() {
               statement={customerStatement(data.entries, chosen.customer.id, (id) =>
                 id ? (data.items.get(id)?.name ?? "Item") : "Item",
               )}
+              offers={whatToOffer(data.entries, chosen.customer.id, now)
+                .slice(0, 12)
+                .map((o) => ({
+                  ...o,
+                  name: data.items.get(o.item_id)?.name ?? "Item",
+                  unit: data.items.get(o.item_id)?.unit ?? "",
+                }))}
               saving={saveSettings.isPending}
               onSave={(change) => saveSettings.mutate(change)}
             />
@@ -431,7 +514,7 @@ function DefaultDays({ value, onSave }: { value: number; onSave: (days: number) 
 }
 
 type Row = {
-  customer: { id: string; name: string; phone: string; credit_days: number };
+  customer: { id: string; name: string; phone: string; credit_days: number; credit_limit: number };
   city: string;
   activity: ReturnType<typeof customerActivity> extends Map<string, infer A>
     ? A | undefined
@@ -445,6 +528,7 @@ function CustomerPanel({
   settings,
   companyName,
   statement,
+  offers,
   saving,
   onSave,
 }: {
@@ -452,6 +536,7 @@ function CustomerPanel({
   settings: SalesAssistSettings;
   companyName: string;
   statement: ReturnType<typeof customerStatement>;
+  offers: ReadonlyArray<OfferRow & { name: string; unit: string }>;
   saving: boolean;
   onSave: (change: (s: SalesAssistSettings) => SalesAssistSettings) => void;
 }) {
@@ -619,7 +704,10 @@ function CustomerPanel({
         <h3 className="font-semibold">
           Open bills{" "}
           <span className="text-xs font-normal text-muted-foreground">
-            (credit {row.customer.credit_days} days)
+            (credit {row.customer.credit_days} days
+            {row.customer.credit_limit > 0 &&
+              `, limit ${formatRupees(row.customer.credit_limit)}${balance > row.customer.credit_limit ? " — over the limit" : ""}`}
+            )
           </span>
         </h3>
         {row.ageing.open.length === 0 ? (
@@ -760,6 +848,43 @@ function CustomerPanel({
         </ul>
       </section>
 
+      <section className="space-y-2 rounded-xl border p-4">
+        <h3 className="font-semibold">What to offer</h3>
+        <p className="text-xs text-muted-foreground">
+          Items this customer bought before. &quot;Due&quot; means it&apos;s longer than usual since
+          they last ordered it.
+        </p>
+        {offers.length === 0 ? (
+          <p className="text-xs text-muted-foreground">No sales yet.</p>
+        ) : (
+          <ul className="divide-y text-sm">
+            {offers.map((o) => (
+              <li
+                key={o.item_id}
+                className="flex flex-wrap items-center justify-between gap-2 py-2"
+              >
+                <span>
+                  <span className="font-medium">{o.name}</span>
+                  {o.due && (
+                    <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+                      Due
+                    </span>
+                  )}
+                  <span className="block text-xs text-muted-foreground">
+                    Last {niceDate(o.lastDate)} ({o.daysSince} days ago)
+                    {o.usualGap !== null && ` · usually every ${o.usualGap} days`} · bought{" "}
+                    {o.times} time{o.times === 1 ? "" : "s"}
+                  </span>
+                </span>
+                <span className="text-right text-xs tabular-nums">
+                  {formatIndianNumber(o.lastQty)} {o.unit} @ {formatRupees(o.lastRate)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
       <section className="space-y-2">
         <h3 className="font-semibold">Order history ({sales.length})</h3>
         {sales.length === 0 && <p className="text-xs text-muted-foreground">No sales yet.</p>}
@@ -820,4 +945,107 @@ table{width:100%;border-collapse:collapse;font-size:12px}th,td{border-bottom:1px
   }
   w.document.write(html);
   w.document.close();
+}
+
+/** Pick items that just arrived; message every customer who bought them before. */
+function NewStockAlert({
+  items,
+  entries,
+  customers,
+  companyName,
+  visible,
+}: {
+  items: ReadonlyArray<{ id: string; name: string; unit: string }>;
+  entries: Parameters<typeof buyersOf>[0];
+  customers: ReadonlyMap<string, { id: string; name: string; phone: string }>;
+  companyName: string;
+  visible: (customerId: string) => boolean;
+}) {
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [find, setFind] = useState("");
+  const [sent, setSent] = useState<Record<string, boolean>>({});
+  const names = chosen.map((id) => items.find((i) => i.id === id)?.name ?? "");
+  const buyers = chosen.length
+    ? buyersOf(entries, new Set(chosen)).filter((b) => visible(b.customer_id))
+    : [];
+  const q = find.trim().toLowerCase();
+  return (
+    <div className="space-y-3">
+      <p className="text-xs text-muted-foreground">
+        Tick the items that just arrived. Everyone who bought them before is listed with a WhatsApp
+        message ready; tap to open it, check it and send.
+      </p>
+      <Input
+        aria-label="Find item"
+        placeholder="Find item…"
+        value={find}
+        onChange={(e) => setFind(e.target.value)}
+        className="max-w-sm"
+      />
+      <div className="flex max-h-48 flex-wrap gap-2 overflow-auto rounded-xl border bg-card p-3">
+        {items
+          .filter((i) => !q || i.name.toLowerCase().includes(q) || chosen.includes(i.id))
+          .map((i) => (
+            <label
+              key={i.id}
+              className={`flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1 text-sm ${chosen.includes(i.id) ? "border-primary bg-primary/10" : ""}`}
+            >
+              <input
+                type="checkbox"
+                checked={chosen.includes(i.id)}
+                onChange={(e) =>
+                  setChosen((c) => (e.target.checked ? [...c, i.id] : c.filter((x) => x !== i.id)))
+                }
+              />
+              {i.name}
+            </label>
+          ))}
+      </div>
+      {chosen.length > 0 && (
+        <>
+          <p className="text-sm font-medium">
+            {buyers.length} customer(s) bought {names.join(", ")} before
+          </p>
+          <ul className="divide-y rounded-xl border bg-card">
+            {buyers.map((b) => {
+              const c = customers.get(b.customer_id);
+              const phone = c?.phone ?? "";
+              const ok = Boolean(whatsappNumber(phone));
+              return (
+                <li
+                  key={b.customer_id}
+                  className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm"
+                >
+                  <span>
+                    <span className="font-medium">{c?.name ?? "Unknown"}</span>
+                    <span className="block text-xs text-muted-foreground">
+                      Last bought {niceDate(b.lastDate)} · {b.times} time{b.times === 1 ? "" : "s"}
+                    </span>
+                  </span>
+                  {ok ? (
+                    <Button asChild size="sm" variant={sent[b.customer_id] ? "outline" : "default"}>
+                      <a
+                        href={whatsappLink(
+                          phone,
+                          newStockMessage(c?.name ?? "", names, companyName),
+                        )}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={() => setSent((s) => ({ ...s, [b.customer_id]: true }))}
+                      >
+                        <MessageCircle className="size-3" />{" "}
+                        {sent[b.customer_id] ? "Opened" : "WhatsApp"}
+                      </a>
+                    </Button>
+                  ) : (
+                    <span className="text-xs text-muted-foreground">No mobile number</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </div>
+  );
 }

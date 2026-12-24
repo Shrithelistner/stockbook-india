@@ -45,10 +45,11 @@ export async function loadOwnerData() {
       city_id: string;
       state_id: string;
       credit_days: number;
+      credit_limit: number;
     }>((from, to) =>
       supabase
         .from("customers")
-        .select("id,name,phone,city_id,state_id,credit_days")
+        .select("id,name,phone,city_id,state_id,credit_days,credit_limit")
         .is("deleted_at", null)
         .order("id")
         .range(from, to),

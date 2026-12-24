@@ -144,6 +144,7 @@ const fieldLabels: Record<string, string> = {
   city_id: "City",
   gstin: "GSTIN (optional)",
   credit_days: "Credit days",
+  credit_limit: "Credit limit (₹, 0 = no limit)",
   default_salesman: "Default salesman",
   notes: "Notes",
 };
@@ -194,6 +195,7 @@ function defaultsFor(entity: StockbookEntity, record?: EntityRecord | null): For
       city_id: asText(record?.["city_id"]),
       gstin: asText(record?.["gstin"]),
       credit_days: String(record?.["credit_days"] ?? "0"),
+      credit_limit: String(record?.["credit_limit"] ?? "0"),
       default_salesman: asText(record?.["default_salesman"]),
       notes: asText(record?.["notes"]),
     };
@@ -232,6 +234,7 @@ function payloadFor(entity: StockbookEntity, values: FormValues): Record<string,
       city_id: asText(values["city_id"]),
       gstin: asText(values["gstin"]).trim() || null,
       credit_days: asNumber(values["credit_days"]),
+      credit_limit: asNumber(values["credit_limit"]),
       default_salesman:
         asText(values["default_salesman"]) === "none"
           ? null
@@ -1653,6 +1656,7 @@ function renderEntityForm(
           {fields}
           <div className="grid gap-4 sm:grid-cols-2">
             {textField("credit_days", { type: "number", min: "0", step: "1", placeholder: "0" })}
+            {textField("credit_limit", { type: "number", min: "0", step: "1", placeholder: "0" })}
             {selectField(
               "default_salesman",
               [
@@ -1721,6 +1725,12 @@ function detailRows(
       ["Phone", asText(record["phone"]) || "Not added"],
       ...contact,
       ["Credit terms", `${asText(record["credit_days"])} days`],
+      [
+        "Credit limit",
+        Number(record["credit_limit"] ?? 0) > 0
+          ? formatRupees(Number(record["credit_limit"]))
+          : "No limit",
+      ],
       ["Status", record["is_active"] === false ? "Inactive" : "Active"],
     ];
   if (entity === "suppliers")

@@ -413,6 +413,20 @@ export function EntriesPage({
           Number(expense || 0),
           Number(payment || 0),
         );
+  const credit = useQuery({
+    queryKey: ["stockbook", "customer-credit", customer],
+    enabled: kind === "sales" && Boolean(customer) && !editing,
+    queryFn: async () => {
+      const r = await supabase.rpc("stockbook_customer_credit", { p_customer: customer });
+      if (r.error) throw r.error;
+      return r.data[0] ?? null;
+    },
+  });
+  const creditLimit = Number(credit.data?.credit_limit ?? 0);
+  const outstandingNow = Number(credit.data?.outstanding ?? 0);
+  const afterBill = outstandingNow + (gstPreview?.known ? gstPreview.total : total);
+  const overLimit =
+    kind === "sales" && !editing && creditLimit > 0 && total > 0 && afterBill > creditLimit;
   const showSalesman = salesmanKinds.includes(kind) && (kind !== "returns" || party === "customer");
   function submit(e: FormEvent) {
     e.preventDefault();
@@ -1162,6 +1176,20 @@ export function EntriesPage({
                 </p>
               )}
             </div>
+            {overLimit && (
+              <div
+                role="alert"
+                className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-100"
+              >
+                <p className="font-semibold">Over this customer&apos;s credit limit</p>
+                <p className="mt-1 text-xs">
+                  Already owes {formatRupees(outstandingNow)}. With this bill:{" "}
+                  {formatRupees(afterBill)}, against a limit of {formatRupees(creditLimit)} (
+                  {formatRupees(afterBill - creditLimit)} over). Ask for a payment first, or save if
+                  you are happy to give more credit.
+                </p>
+              </div>
+            )}
             <Button type="submit" disabled={save.isPending}>
               {save.isPending
                 ? "Saving…"

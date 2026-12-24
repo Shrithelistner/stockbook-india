@@ -15,6 +15,7 @@ import {
   Package2,
   Settings2,
   Scale,
+  Lightbulb,
   Store,
   Target,
   UsersRound,
@@ -45,6 +46,7 @@ const navigation = [
   { title: "Sales team", to: "/salesmen", icon: Building2, section: "PEOPLE" },
   { title: "Analytics", to: "/analytics", icon: ChartNoAxesCombined, section: "OWNER" },
   { title: "Sales Assist", to: "/sales-assist", icon: Target, section: "OWNER" },
+  { title: "Stock insights", to: "/stock-insights", icon: Lightbulb, section: "OWNER" },
   { title: "Opening balances", to: "/opening-balances", icon: Scale, section: "OWNER" },
 ] as const;
 
@@ -288,6 +290,9 @@ export function StockbookShell({ children }: { children: ReactNode }) {
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => void navigate({ to: "/opening-balances" })}>
                   <Scale className="mr-2 size-4" /> Opening balances
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void navigate({ to: "/stock-insights" })}>
+                  <Lightbulb className="mr-2 size-4" /> Stock insights
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => void navigate({ to: "/analytics" })}>
                   <ChartNoAxesCombined className="mr-2 size-4" /> Analytics
