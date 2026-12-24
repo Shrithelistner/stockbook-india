@@ -213,3 +213,51 @@ describe("today on the dashboard", () => {
     });
   });
 });
+
+describe("other charges on a bill", () => {
+  it("adds them to the balance after hamali and freight, with their description", () => {
+    const at = "2026-12-20T06:00:00Z";
+    const lines = customerStatement(
+      [
+        e({
+          id: "o",
+          kind: "sale_charges",
+          charge_type: "other",
+          payment_amount: 150,
+          total_amount: 150,
+          direction: "out",
+          notes: "Packing",
+          bill_no: "B1",
+          created_at: at,
+        }),
+        e({
+          id: "h",
+          kind: "sale_charges",
+          charge_type: "hamali",
+          payment_amount: 100,
+          total_amount: 100,
+          direction: "out",
+          notes: "",
+          bill_no: "B1",
+          created_at: at,
+        }),
+        e({
+          id: "s",
+          kind: "sales",
+          quantity: 10,
+          rate: 100,
+          total_amount: 1000,
+          bill_no: "B1",
+          created_at: at,
+        }),
+      ],
+      "c1",
+      () => "Maala",
+    );
+    expect(lines.map((l) => [l.description, l.balance])).toEqual([
+      ["Sale: Maala 10 × ₹100 (bill B1)", 1000],
+      ["Hamali (bill B1)", 1100],
+      ["Other charges: Packing (bill B1)", 1250],
+    ]);
+  });
+});

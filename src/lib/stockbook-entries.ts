@@ -19,7 +19,7 @@ export const entryKindLabels: Record<EntryKind, string> = {
   adjustments: "Stock adjustment",
   discounts: "Discount allowed",
   write_offs: "Bad debt write-off",
-  sale_charges: "Hamali / freight",
+  sale_charges: "Bill charges",
   balance_adjustments: "Balance adjustment",
 };
 
@@ -29,7 +29,7 @@ export const addableKinds = entryKinds.filter((k) => k !== "sale_charges");
 export const chargeLabels: Record<string, string> = {
   hamali: "Hamali",
   freight: "Freight",
-  other: "Other charge",
+  other: "Other charges",
 };
 
 /** Entries that move money only (amount in payment_amount, no item). */

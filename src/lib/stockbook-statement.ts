@@ -7,7 +7,7 @@ import {
 } from "@/lib/stockbook-analytics";
 import { formatIndianNumber, formatRupees } from "@/lib/stockbook";
 
-/** Lines saved together on one bill: goods first, then hamali / freight, then the rest. */
+/** Lines saved together on one bill: goods first, then hamali, freight, other charges, then the rest. */
 const lineOrder = (e: {
   kind: string;
   charge_type?: string | null;
@@ -15,8 +15,9 @@ const lineOrder = (e: {
 }) => {
   if (e.is_opening) return -1;
   if (e.kind === "sales") return 0;
-  if (e.kind === "sale_charges") return e.charge_type === "hamali" ? 1 : 2;
-  return 3;
+  if (e.kind === "sale_charges")
+    return e.charge_type === "hamali" ? 1 : e.charge_type === "freight" ? 2 : 3;
+  return 4;
 };
 
 export type StatementLine = {
@@ -79,7 +80,13 @@ export function customerStatement(
     } else if (e.kind === "sale_charges") {
       debit = chargeAmount(e);
       const name =
-        e.charge_type === "freight" ? "Freight" : e.charge_type === "hamali" ? "Hamali" : "Charges";
+        e.charge_type === "freight"
+          ? "Freight"
+          : e.charge_type === "hamali"
+            ? "Hamali"
+            : e.notes
+              ? `Other charges: ${e.notes}`
+              : "Other charges";
       description = `${name}${Number(e.gst_amount ?? 0) ? ` + GST ${Number(e.gst_rate ?? 0)}%` : ""}${e.bill_no ? ` (bill ${e.bill_no})` : ""}`;
     } else if (e.kind === "discounts") {
       credit = Number(e.payment_amount);
