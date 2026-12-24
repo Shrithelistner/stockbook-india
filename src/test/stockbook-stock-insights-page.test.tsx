@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/integrations/supabase/client", () => ({ supabase: {} }));
+vi.mock("@/hooks/use-stockbook-auth", () => ({ useStockbookAuth: () => ({ user: null }) }));
 vi.mock("@/lib/stockbook-stock", () => ({
   loadStock: async () => [
     { id: "maala", name: "Maala", unit: "dozen", current_stock: 5, average_cost: 60 },
@@ -17,6 +18,8 @@ vi.mock("@/lib/stockbook-owner-data", () => ({
       saleUnitCost: new Map(),
       customers: new Map(),
       items: new Map(),
+      purchases: [],
+      purchaseLines: [],
     }),
   }),
 }));
@@ -32,6 +35,9 @@ describe("Stock insights page", () => {
     );
     expect(await screen.findByRole("heading", { name: "Stock insights" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Purchase planner" })).toBeInTheDocument();
-    expect(screen.getByText(/No sales in that period yet/)).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Reorder list", selected: true })).toBeInTheDocument();
+    expect(screen.getByText(/Nothing to order/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Keep stock for (days)")).toHaveValue(30);
+    expect(screen.getByLabelText("Usual delivery (days)")).toHaveValue(15);
   });
 });

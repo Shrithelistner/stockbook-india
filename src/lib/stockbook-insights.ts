@@ -312,3 +312,106 @@ export function newStockMessage(customer: string, items: ReadonlyArray<string>, 
   const list = items.join(", ");
   return `Namaste ${customer}, new stock of ${list} has arrived${company ? ` at ${company}` : ""}. Tell us if you'd like us to keep some aside for you. Thank you.`;
 }
+
+export type BoughtLine = {
+  item_id: string;
+  date: string;
+  supplier_id: string | null;
+  supplier_name: string;
+  import: boolean;
+  quantity: number;
+  rate: number;
+  landed: number;
+};
+
+export type ReorderRow = {
+  item_id: string;
+  name: string;
+  unit: string;
+  stock: number;
+  perMonth: number;
+  seasonPct: number | null;
+  expected: number;
+  order: number;
+  leadDays: number;
+  supplier_id: string | null;
+  supplier_name: string;
+  lastRate: number | null;
+  lastImport: boolean;
+  landedCost: number;
+  value: number;
+};
+
+/**
+ * What to order now, judged from past sales.
+ * Speed = net quantity sold in the last 90 days. Season = how last year's same coming period
+ * compared with the 90 days before it (kept between half and 3 times). An item that sold
+ * nothing lately but sold in this season last year uses last year's quantity.
+ * Need = speed × season × (days of stock to keep + days the supplier takes); order = need − stock.
+ */
+export function reorderPlan(
+  entries: ReadonlyArray<Entry>,
+  stock: ReadonlyArray<StockRow>,
+  bought: ReadonlyArray<BoughtLine>,
+  today: string,
+  coverDays: number,
+  /** Days to delivery: one number, or per supplier (null = no supplier yet). */
+  leadDays: number | ((supplierId: string | null) => number),
+): ReorderRow[] {
+  const ly = lastYear(today);
+  const sold = new Map<string, Array<[string, number]>>();
+  for (const e of entries) {
+    if (!e.item_id || e.is_opening) continue;
+    const sign = e.kind === "sales" ? 1 : e.kind === "returns" && e.direction === "in" ? -1 : 0;
+    if (!sign) continue;
+    const list = sold.get(e.item_id) ?? [];
+    list.push([entryDay(e), sign * Number(e.quantity)]);
+    sold.set(e.item_id, list);
+  }
+  const lastBuy = new Map<string, BoughtLine>();
+  for (const b of bought) {
+    const prev = lastBuy.get(b.item_id);
+    if (!prev || b.date >= prev.date) lastBuy.set(b.item_id, b);
+  }
+  const sum = (list: ReadonlyArray<[string, number]>, from: string, to: string) =>
+    list.reduce((t, [d, q]) => (d >= from && d <= to ? t + q : t), 0);
+  return stock
+    .map((s) => {
+      const last = lastBuy.get(s.id);
+      const supplierId = last?.supplier_id ?? null;
+      const lead = Math.max(0, typeof leadDays === "number" ? leadDays : leadDays(supplierId));
+      const horizon = Math.max(1, coverDays + lead);
+      const list = sold.get(s.id) ?? [];
+      const recent = Math.max(0, sum(list, addDays(today, -89), today));
+      const lyPrior = sum(list, addDays(ly, -90), addDays(ly, -1));
+      const lyNext = sum(list, ly, addDays(ly, horizon - 1));
+      let season: number | null = null;
+      if (lyPrior > 0 && lyNext > 0)
+        season = Math.min(3, Math.max(0.5, lyNext / horizon / (lyPrior / 90)));
+      let expected = (recent / 90) * horizon * (season ?? 1);
+      if (recent === 0 && lyNext > 0) expected = lyNext;
+      const have = Math.max(0, Number(s.current_stock));
+      const order = Math.max(0, Math.ceil(expected - have));
+      const landedCost =
+        last && last.quantity > 0 ? last.landed / last.quantity : Number(s.average_cost);
+      return {
+        item_id: s.id,
+        name: s.name,
+        unit: s.unit,
+        stock: Number(s.current_stock),
+        perMonth: r2((recent / 90) * 30),
+        seasonPct: season === null ? null : Math.round((season - 1) * 100),
+        expected: r2(expected),
+        order,
+        leadDays: lead,
+        supplier_id: supplierId,
+        supplier_name: last?.supplier_name || "No supplier yet",
+        lastRate: last ? Number(last.rate) : null,
+        lastImport: last?.import ?? false,
+        landedCost: r2(landedCost),
+        value: r2(order * landedCost),
+      };
+    })
+    .filter((r) => r.order > 0)
+    .sort((a, b) => a.supplier_name.localeCompare(b.supplier_name) || b.value - a.value);
+}

@@ -71,7 +71,9 @@ export async function loadOwnerData() {
     fetchAllRows((from, to) =>
       supabase
         .from("purchase_summary")
-        .select("id,purchase_date,invoice_amount,extra_total")
+        .select(
+          "id,purchase_date,invoice_amount,extra_total,supplier_id,supplier_name,purchase_type",
+        )
         .is("deleted_at", null)
         .order("id")
         .range(from, to),
@@ -81,10 +83,12 @@ export async function loadOwnerData() {
       item_id: string;
       base_amount: number;
       allocated_extra: number;
+      quantity: number;
+      rate: number;
     }>((from, to) =>
       supabase
         .from("purchase_lines")
-        .select("purchase_id,item_id,base_amount,allocated_extra")
+        .select("purchase_id,item_id,base_amount,allocated_extra,quantity,rate")
         .is("deleted_at", null)
         .order("id")
         .range(from, to),

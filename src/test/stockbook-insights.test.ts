@@ -5,6 +5,7 @@ import {
   lastYear,
   newStockMessage,
   purchasePlanner,
+  reorderPlan,
   slowMoving,
   whatToOffer,
   winBack,
@@ -212,5 +213,87 @@ describe("new stock alerts", () => {
     expect(newStockMessage("Shah", ["Maala", "Toran"], "Shree Traders")).toContain(
       "new stock of Maala, Toran has arrived at Shree Traders",
     );
+  });
+});
+
+describe("reorder list", () => {
+  const bought = [
+    {
+      item_id: "maala",
+      date: "2027-09-01",
+      supplier_id: "s1",
+      supplier_name: "Shree Traders",
+      import: false,
+      quantity: 100,
+      rate: 55,
+      landed: 6000,
+    },
+  ];
+  it("orders enough for the coming days from recent speed, less stock", () => {
+    // 90 dozen in the last 90 days = 1 a day; keep 30 + 15 days = 45; have 20 → order 25.
+    const rows = reorderPlan(
+      [e({ id: "1", kind: "sales", quantity: 90, entry_date: "2027-11-20" })],
+      stock,
+      bought,
+      "2027-12-01",
+      30,
+      15,
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      item_id: "maala",
+      perMonth: 30,
+      expected: 45,
+      order: 25,
+      supplier_name: "Shree Traders",
+      lastRate: 55,
+      landedCost: 60,
+      value: 1500,
+      seasonPct: null,
+    });
+  });
+  it("raises the order when last year this season was busier", () => {
+    const rows = reorderPlan(
+      [
+        e({ id: "1", kind: "sales", quantity: 90, entry_date: "2027-11-20" }),
+        // last year: 90 in the 90 days before, then 90 in the next 45 days (2x speed)
+        e({ id: "2", kind: "sales", quantity: 90, entry_date: "2026-10-01" }),
+        e({ id: "3", kind: "sales", quantity: 90, entry_date: "2026-12-10" }),
+      ],
+      stock,
+      bought,
+      "2027-12-01",
+      30,
+      15,
+    );
+    expect(rows[0]).toMatchObject({ seasonPct: 100, expected: 90, order: 70 });
+  });
+  it("uses last year's season for an item that sold nothing lately, and skips items with enough stock", () => {
+    const rows = reorderPlan(
+      [
+        e({ id: "1", item_id: "ghanti", kind: "sales", quantity: 12, entry_date: "2026-12-05" }),
+        e({ id: "2", item_id: "toran", kind: "sales", quantity: 9, entry_date: "2027-11-01" }),
+      ],
+      stock,
+      [],
+      "2027-12-01",
+      30,
+      15,
+    );
+    expect(rows.map((r) => [r.item_id, r.order, r.supplier_name])).toEqual([
+      ["ghanti", 12, "No supplier yet"],
+    ]);
+  });
+  it("uses each supplier's own delivery days", () => {
+    const rows = reorderPlan(
+      [e({ id: "1", kind: "sales", quantity: 90, entry_date: "2027-11-20" })],
+      stock,
+      bought,
+      "2027-12-01",
+      30,
+      (supplier) => (supplier === "s1" ? 60 : 3),
+    );
+    // 1 a day × (30 + 60) = 90, less 20 in stock
+    expect(rows[0]).toMatchObject({ leadDays: 60, order: 70 });
   });
 });

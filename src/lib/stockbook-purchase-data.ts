@@ -8,6 +8,7 @@ export type PurchaseSearch = {
   page: number;
   tab: string;
   restock?: string | undefined;
+  restock_supplier?: string | undefined;
 };
 export function purchaseQueryOptions(search: PurchaseSearch) {
   return queryOptions({
