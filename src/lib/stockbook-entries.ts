@@ -7,6 +7,7 @@ export const entryKinds = [
   "discounts",
   "write_offs",
   "sale_charges",
+  "balance_adjustments",
 ] as const;
 export type EntryKind = (typeof entryKinds)[number];
 
@@ -19,6 +20,7 @@ export const entryKindLabels: Record<EntryKind, string> = {
   discounts: "Discount allowed",
   write_offs: "Bad debt write-off",
   sale_charges: "Hamali / freight",
+  balance_adjustments: "Balance adjustment",
 };
 
 /** Types you pick when adding an entry. Hamali and freight are added on the sales bill itself. */
@@ -36,6 +38,7 @@ export const moneyOnlyKinds: ReadonlyArray<EntryKind> = [
   "discounts",
   "write_offs",
   "sale_charges",
+  "balance_adjustments",
 ];
 export const isMoneyOnly = (kind: EntryKind) => moneyOnlyKinds.includes(kind);
 /** Entries that may carry a salesman (database rule). */
@@ -62,7 +65,8 @@ export function entryAmount(row: {
   payment_amount: number;
   gst_amount?: number | null;
 }) {
-  if (row.kind === "discounts" || row.kind === "write_offs") return Number(row.payment_amount);
+  if (row.kind === "discounts" || row.kind === "write_offs" || row.kind === "balance_adjustments")
+    return Number(row.payment_amount);
   if (row.kind === "sale_charges") return Number(row.payment_amount) + Number(row.gst_amount ?? 0);
   return Number(row.total_amount ?? 0) + Number(row.gst_amount ?? 0);
 }
@@ -90,18 +94,31 @@ export function newBillNumber(date: string, random = Math.random()) {
   return `S-${d}${m}${y!.slice(2)}-${String(Math.floor(random * 9000) + 1000)}`;
 }
 
-export type BillLine = { item: string; quantity: string; rate: string };
+/** gst: "" uses the item's GST rate; otherwise a GST % chosen for this line. */
+export type BillLine = { item: string; quantity: string; rate: string; gst?: string };
+
+export const gstSlabs = ["0", "5", "12", "18", "28"] as const;
 
 /** Checks bill lines and returns them as numbers, or an error message in plain words. */
 export function readBillLines(lines: ReadonlyArray<BillLine>) {
-  const out: { item_id: string; quantity: number; rate: number }[] = [];
+  const out: {
+    item_id: string;
+    quantity: number;
+    rate: number;
+    gst_rate_manual?: boolean;
+    gst_rate?: number;
+  }[] = [];
   for (const [n, line] of lines.entries()) {
     const quantity = Number(line.quantity);
     const rate = Number(line.rate || 0);
     if (!line.item) return { error: `Choose the item on line ${n + 1}.` };
     if (!(quantity > 0)) return { error: `Enter a quantity above 0 on line ${n + 1}.` };
     if (!(rate >= 0)) return { error: `Enter a rate on line ${n + 1}.` };
-    out.push({ item_id: line.item, quantity, rate });
+    out.push(
+      line.gst
+        ? { item_id: line.item, quantity, rate, gst_rate_manual: true, gst_rate: Number(line.gst) }
+        : { item_id: line.item, quantity, rate },
+    );
   }
   if (!out.length) return { error: "Add at least one item." };
   return { lines: out };

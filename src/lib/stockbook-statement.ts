@@ -1,4 +1,5 @@
 import {
+  adjustmentEffect,
   billedAmount,
   chargeAmount,
   entryDay,
@@ -7,8 +8,16 @@ import {
 import { formatIndianNumber, formatRupees } from "@/lib/stockbook";
 
 /** Lines saved together on one bill: goods first, then hamali / freight, then the rest. */
-const lineOrder = (e: { kind: string; charge_type?: string | null }) =>
-  e.kind === "sales" ? 0 : e.kind === "sale_charges" ? (e.charge_type === "hamali" ? 1 : 2) : 3;
+const lineOrder = (e: {
+  kind: string;
+  charge_type?: string | null;
+  is_opening?: boolean | null;
+}) => {
+  if (e.is_opening) return -1;
+  if (e.kind === "sales") return 0;
+  if (e.kind === "sale_charges") return e.charge_type === "hamali" ? 1 : 2;
+  return 3;
+};
 
 export type StatementLine = {
   date: string;
@@ -28,9 +37,15 @@ export function customerStatement(
     .filter(
       (e) =>
         e.customer_id === customerId &&
-        ["sales", "returns", "payments", "discounts", "write_offs", "sale_charges"].includes(
-          e.kind,
-        ),
+        [
+          "sales",
+          "returns",
+          "payments",
+          "discounts",
+          "write_offs",
+          "sale_charges",
+          "balance_adjustments",
+        ].includes(e.kind),
     )
     .sort(
       (a, b) =>
@@ -54,6 +69,13 @@ export function customerStatement(
     } else if (e.kind === "returns") {
       credit = billedAmount(e);
       description = `Return: ${itemName(e.item_id)} ${qty}`;
+    } else if (e.kind === "balance_adjustments") {
+      const effect = adjustmentEffect(e);
+      debit = effect > 0 ? effect : 0;
+      credit = effect < 0 ? -effect : 0;
+      description = e.is_opening
+        ? "Opening balance"
+        : `Balance adjustment${e.notes ? `: ${e.notes}` : ""}`;
     } else if (e.kind === "sale_charges") {
       debit = chargeAmount(e);
       const name =

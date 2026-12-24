@@ -1,5 +1,6 @@
 import { daysBetween } from "@/lib/stockbook-sales-assist";
 import {
+  adjustmentEffect,
   billedAmount,
   chargeAmount,
   entryDay,
@@ -45,6 +46,14 @@ function addDays(date: string, days: number) {
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
+function billLabel(key: string) {
+  if (key.startsWith("entry:")) return "No bill no.";
+  if (key.startsWith("refund:")) return "Refund";
+  if (key.startsWith("opening:")) return "Opening balance";
+  if (key.startsWith("adjust:")) return "Balance adjustment";
+  return key;
+}
+
 export function customerBills(
   entries: ReadonlyArray<AnalyticsEntry>,
   customerId: string,
@@ -64,6 +73,15 @@ export function customerBills(
   const credits: { bill: string | null; amount: number }[] = [];
 
   for (const e of mine) {
+    if (e.kind === "balance_adjustments") {
+      // Opening balance or a manual increase is treated like a bill; a decrease is like a payment.
+      const effect = adjustmentEffect(e);
+      if (effect > 0) {
+        const key = `${e.is_opening ? "opening" : "adjust"}:${e.id}`;
+        bills.set(key, { bill: key, date: entryDay(e), amount: effect, open: effect });
+      } else credits.push({ bill: null, amount: -effect });
+      continue;
+    }
     if (
       e.kind === "sales" ||
       e.kind === "sale_charges" ||
@@ -119,11 +137,7 @@ export function customerBills(
     .map((b) => {
       const due = addDays(b.date, Math.max(0, creditDays));
       return {
-        bill: b.bill.startsWith("entry:")
-          ? "No bill no."
-          : b.bill.startsWith("refund:")
-            ? "Refund"
-            : b.bill,
+        bill: billLabel(b.bill),
         date: b.date,
         due,
         amount: round(b.amount),

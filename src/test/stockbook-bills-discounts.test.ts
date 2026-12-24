@@ -220,3 +220,81 @@ describe("hamali and freight", () => {
     ).toBe(168);
   });
 });
+
+describe("opening balances and adjustments", () => {
+  const b = {
+    item_id: null,
+    customer_id: "c7",
+    supplier_id: null,
+    quantity: 0,
+    rate: 0,
+    total_amount: 0,
+    payment_amount: 0,
+    direction: "out",
+    created_at: "2026-12-20T06:00:00Z",
+    entry_date: "2026-04-01",
+    salesman_id: null,
+    bill_no: null,
+  };
+  const rows = [
+    {
+      ...b,
+      id: "o",
+      kind: "balance_adjustments",
+      payment_amount: 25000,
+      direction: "out",
+      is_opening: true,
+      entry_date: "2026-03-31",
+    },
+    {
+      ...b,
+      id: "s",
+      kind: "sales",
+      item_id: "i",
+      quantity: 10,
+      rate: 100,
+      total_amount: 1000,
+      bill_no: "B-1",
+      entry_date: "2026-05-01",
+    },
+    {
+      ...b,
+      id: "a",
+      kind: "balance_adjustments",
+      payment_amount: 500,
+      direction: "in",
+      notes: "Rate difference",
+      entry_date: "2026-06-01",
+    },
+    {
+      ...b,
+      id: "p",
+      kind: "payments",
+      payment_amount: 20000,
+      direction: "in",
+      entry_date: "2026-07-01",
+    },
+  ];
+  it("counts the opening balance first and the adjustment as a credit", () => {
+    expect(customerActivity(rows).get("c7")!.outstanding).toBe(5500);
+    const lines = customerStatement(rows, "c7", () => "Maala");
+    expect(lines.map((l) => [l.description, l.balance])).toEqual([
+      ["Opening balance", 25000],
+      ["Sale: Maala 10 × ₹100 (bill B-1)", 26000],
+      ["Balance adjustment: Rate difference", 25500],
+      ["Payment received", 5500],
+    ]);
+  });
+  it("pays off the opening balance first in overdue bills", () => {
+    const r = customerBills(rows, "c7", 30, "2026-12-24");
+    expect(r.open.map((x) => [x.bill, x.open])).toEqual([
+      ["Opening balance", 4500],
+      ["B-1", 1000],
+    ]);
+  });
+  it("reads a GST rate chosen on a line", () => {
+    expect(readBillLines([{ item: "x", quantity: "1", rate: "100", gst: "5" }])).toEqual({
+      lines: [{ item_id: "x", quantity: 1, rate: 100, gst_rate_manual: true, gst_rate: 5 }],
+    });
+  });
+});

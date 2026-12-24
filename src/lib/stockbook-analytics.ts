@@ -23,7 +23,21 @@ export type AnalyticsEntry = {
   gst_rate?: number | null;
   with_gst?: boolean | null;
   charge_type?: string | null;
+  is_opening?: boolean | null;
+  notes?: string | null;
 };
+
+/**
+ * Signed effect of a balance adjustment on what the other side owes.
+ * Customer: positive = they owe you more. Supplier: positive = you owe them more.
+ */
+export function adjustmentEffect(
+  e: Pick<AnalyticsEntry, "customer_id" | "direction" | "payment_amount">,
+) {
+  const amount = Number(e.payment_amount);
+  if (e.customer_id) return e.direction === "out" ? amount : -amount;
+  return e.direction === "in" ? amount : -amount;
+}
 
 /** Hamali or freight billed to the customer: the charge plus any GST on it. */
 export function chargeAmount(e: Pick<AnalyticsEntry, "payment_amount" | "gst_amount">) {

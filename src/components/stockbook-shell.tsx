@@ -14,6 +14,7 @@ import {
   MoreHorizontal,
   Package2,
   Settings2,
+  Scale,
   Store,
   Target,
   UsersRound,
@@ -44,6 +45,7 @@ const navigation = [
   { title: "Sales team", to: "/salesmen", icon: Building2, section: "PEOPLE" },
   { title: "Analytics", to: "/analytics", icon: ChartNoAxesCombined, section: "OWNER" },
   { title: "Sales Assist", to: "/sales-assist", icon: Target, section: "OWNER" },
+  { title: "Opening balances", to: "/opening-balances", icon: Scale, section: "OWNER" },
 ] as const;
 
 const footerLinks = [
@@ -283,6 +285,9 @@ export function StockbookShell({ children }: { children: ReactNode }) {
               <DropdownMenuContent align="end" className="w-52">
                 <DropdownMenuItem onSelect={() => void navigate({ to: "/stock-count" })}>
                   <ClipboardCheck className="mr-2 size-4" /> Stock count
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={() => void navigate({ to: "/opening-balances" })}>
+                  <Scale className="mr-2 size-4" /> Opening balances
                 </DropdownMenuItem>
                 <DropdownMenuItem onSelect={() => void navigate({ to: "/analytics" })}>
                   <ChartNoAxesCombined className="mr-2 size-4" /> Analytics

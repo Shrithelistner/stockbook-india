@@ -7,6 +7,7 @@ export const staffPermissions = [
   "adjustments",
   "discounts",
   "write_offs",
+  "balance_adjustments",
   "edit_own",
   "delete_own",
 ] as const;

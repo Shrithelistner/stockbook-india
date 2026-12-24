@@ -43,6 +43,7 @@ import {
   chargeLabels,
   entryKinds,
   entryTotal,
+  gstSlabs,
   indiaToday,
   isMoneyOnly,
   newBillNumber,
@@ -264,6 +265,8 @@ export function EntriesPage({
           : null;
       if (usesParty && !customerId && !supplierId)
         throw new Error(customerOnly ? "Choose a customer." : "Choose a customer or supplier.");
+      if (kind === "balance_adjustments" && notes.trim().length < 3)
+        throw new Error("Write the reason for this adjustment in the notes.");
       if (!entryDate || entryDate > indiaToday())
         throw new Error("Choose a date that is not in the future.");
       const read = hasItem
@@ -418,6 +421,7 @@ export function EntriesPage({
         item: row?.item_id ?? "",
         quantity: String(row?.quantity || 1),
         rate: row ? String(row.rate) : "",
+        gst: row?.gst_rate_manual ? String(row.gst_rate) : "",
       },
     ]);
     setCustomer(row?.customer_id ?? "");
@@ -460,7 +464,7 @@ export function EntriesPage({
       ? billGstPreview(
           lines.map((l) => ({
             value: Number(l.quantity || 0) * Number(l.rate || 0),
-            gstRate: l.item ? itemRates.data?.get(l.item) : undefined,
+            gstRate: l.gst ? Number(l.gst) : l.item ? itemRates.data?.get(l.item) : undefined,
           })),
           kind === "sales" && !editing ? Number(hamali || 0) + Number(freight || 0) : 0,
         )
@@ -592,7 +596,17 @@ export function EntriesPage({
                           : "Paid"
                         : row.kind === "sale_charges"
                           ? "Added to what the customer owes"
-                          : "Reduces what the customer owes"
+                          : row.kind === "balance_adjustments"
+                            ? `${row.is_opening ? "Opening balance" : "Adjustment"}: ${
+                                row.customer_id
+                                  ? row.direction === "out"
+                                    ? "customer owes more"
+                                    : "customer owes less"
+                                  : row.direction === "in"
+                                    ? "you owe the supplier more"
+                                    : "you owe the supplier less"
+                              }`
+                            : "Reduces what the customer owes"
                       : `${formatIndianNumber(row.quantity)} ${row.names?.item_unit ?? "units"} · ${formatRupees(row.rate)} per ${row.names?.item_unit ?? "unit"}`}
                   </p>
                   {row.entry_date !== indiaToday(Date.parse(row.created_at)) && (
@@ -776,7 +790,7 @@ export function EntriesPage({
                 </div>
               )}
             </div>
-            {(kind === "payments" || kind === "returns") && (
+            {(kind === "payments" || kind === "returns" || kind === "balance_adjustments") && (
               <div>
                 <Label htmlFor="entry-party">Party type</Label>
                 <Select value={party} onValueChange={setParty}>
@@ -794,14 +808,16 @@ export function EntriesPage({
             kind === "sale_charges" ||
             kind === "discounts" ||
             kind === "write_offs" ||
-            ((kind === "payments" || kind === "returns") && party === "customer") ? (
+            ((kind === "payments" || kind === "returns" || kind === "balance_adjustments") &&
+              party === "customer") ? (
               <RecordPicker
                 type="customer"
                 value={customer}
                 onChange={(id) => void chooseCustomer(id)}
               />
             ) : kind === "purchases" ||
-              ((kind === "payments" || kind === "returns") && party === "supplier") ? (
+              ((kind === "payments" || kind === "returns" || kind === "balance_adjustments") &&
+                party === "supplier") ? (
               <RecordPicker type="supplier" value={supplier} onChange={setSupplier} />
             ) : null}
             {showSalesman && (
@@ -841,6 +857,33 @@ export function EntriesPage({
                   </span>
                 </span>
               </label>
+            )}
+            {kind === "balance_adjustments" && (
+              <div>
+                <Label htmlFor="entry-balance-direction">Adjustment</Label>
+                <Select value={direction} onValueChange={(v) => setDirection(v as "in" | "out")}>
+                  <SelectTrigger id="entry-balance-direction" className="mt-2">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {party === "customer" ? (
+                      <>
+                        <SelectItem value="out">Customer owes more (debit)</SelectItem>
+                        <SelectItem value="in">Customer owes less (credit)</SelectItem>
+                      </>
+                    ) : (
+                      <>
+                        <SelectItem value="in">I owe the supplier more (credit)</SelectItem>
+                        <SelectItem value="out">I owe the supplier less (debit)</SelectItem>
+                      </>
+                    )}
+                  </SelectContent>
+                </Select>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Write the reason in the notes below (required). For balances from before you
+                  started using the app, use Opening balances instead.
+                </p>
+              </div>
             )}
             {(kind === "payments" || kind === "adjustments") && (
               <div>
@@ -903,6 +946,28 @@ export function EntriesPage({
                       </div>
                     )}
                   </div>
+                  {withGst &&
+                    (kind === "sales" || (kind === "returns" && party === "customer")) && (
+                      <div>
+                        <Label htmlFor={`entry-gst-${n}`}>GST rate for this item</Label>
+                        <Select
+                          value={line.gst || "item"}
+                          onValueChange={(v) => updateLine(n, { gst: v === "item" ? "" : v })}
+                        >
+                          <SelectTrigger id={`entry-gst-${n}`} className="mt-2">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="item">Item&apos;s saved GST rate</SelectItem>
+                            {gstSlabs.map((r) => (
+                              <SelectItem key={r} value={r}>
+                                {r}%
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
                   {lines.length > 1 && (
                     <Button
                       type="button"
@@ -974,7 +1039,9 @@ export function EntriesPage({
                       ? "Discount amount"
                       : kind === "sale_charges"
                         ? `${chargeLabels[editing?.charge_type ?? ""] ?? "Charge"} amount`
-                        : "Amount written off"}
+                        : kind === "balance_adjustments"
+                          ? "Adjustment amount"
+                          : "Amount written off"}
                 </Label>
                 <Input
                   id="entry-payment"
@@ -1115,8 +1182,10 @@ export function EntriesPage({
                     l.item && gstPreview.perLine[n] ? (
                       <p key={n}>
                         {lines.length > 1 ? `Item ${n + 1}: ` : ""}GST{" "}
-                        {formatIndianNumber(itemRates.data?.get(l.item) ?? 0)}% ={" "}
-                        {formatRupees(gstPreview.perLine[n]!)}
+                        {formatIndianNumber(
+                          l.gst ? Number(l.gst) : (itemRates.data?.get(l.item) ?? 0),
+                        )}
+                        % = {formatRupees(gstPreview.perLine[n]!)}
                       </p>
                     ) : null,
                   )}

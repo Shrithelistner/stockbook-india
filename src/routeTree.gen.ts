@@ -20,6 +20,7 @@ import { Route as AuthenticatedDashboardRouteImport } from './routes/_authentica
 import { Route as AuthenticatedEntriesRouteImport } from './routes/_authenticated.entries'
 import { Route as AuthenticatedItemsRouteImport } from './routes/_authenticated.items'
 import { Route as AuthenticatedLocationsRouteImport } from './routes/_authenticated.locations'
+import { Route as AuthenticatedOpeningBalancesRouteImport } from './routes/_authenticated.opening-balances'
 import { Route as AuthenticatedProfileRouteImport } from './routes/_authenticated.profile'
 import { Route as AuthenticatedPurchasesRouteImport } from './routes/_authenticated.purchases'
 import { Route as AuthenticatedSalesAssistRouteImport } from './routes/_authenticated.sales-assist'
@@ -85,6 +86,12 @@ const AuthenticatedLocationsRoute = AuthenticatedLocationsRouteImport.update({
   path: '/locations',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedOpeningBalancesRoute =
+  AuthenticatedOpeningBalancesRouteImport.update({
+    id: '/opening-balances',
+    path: '/opening-balances',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedProfileRoute = AuthenticatedProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
@@ -149,6 +156,7 @@ export interface FileRoutesByFullPath {
   '/entries': typeof AuthenticatedEntriesRoute
   '/items': typeof AuthenticatedItemsRoute
   '/locations': typeof AuthenticatedLocationsRoute
+  '/opening-balances': typeof AuthenticatedOpeningBalancesRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/purchases': typeof AuthenticatedPurchasesRoute
   '/sales-assist': typeof AuthenticatedSalesAssistRoute
@@ -171,6 +179,7 @@ export interface FileRoutesByTo {
   '/entries': typeof AuthenticatedEntriesRoute
   '/items': typeof AuthenticatedItemsRoute
   '/locations': typeof AuthenticatedLocationsRoute
+  '/opening-balances': typeof AuthenticatedOpeningBalancesRoute
   '/profile': typeof AuthenticatedProfileRoute
   '/purchases': typeof AuthenticatedPurchasesRoute
   '/sales-assist': typeof AuthenticatedSalesAssistRoute
@@ -195,6 +204,7 @@ export interface FileRoutesById {
   '/_authenticated/entries': typeof AuthenticatedEntriesRoute
   '/_authenticated/items': typeof AuthenticatedItemsRoute
   '/_authenticated/locations': typeof AuthenticatedLocationsRoute
+  '/_authenticated/opening-balances': typeof AuthenticatedOpeningBalancesRoute
   '/_authenticated/profile': typeof AuthenticatedProfileRoute
   '/_authenticated/purchases': typeof AuthenticatedPurchasesRoute
   '/_authenticated/sales-assist': typeof AuthenticatedSalesAssistRoute
@@ -219,6 +229,7 @@ export interface FileRouteTypes {
     | '/entries'
     | '/items'
     | '/locations'
+    | '/opening-balances'
     | '/profile'
     | '/purchases'
     | '/sales-assist'
@@ -241,6 +252,7 @@ export interface FileRouteTypes {
     | '/entries'
     | '/items'
     | '/locations'
+    | '/opening-balances'
     | '/profile'
     | '/purchases'
     | '/sales-assist'
@@ -264,6 +276,7 @@ export interface FileRouteTypes {
     | '/_authenticated/entries'
     | '/_authenticated/items'
     | '/_authenticated/locations'
+    | '/_authenticated/opening-balances'
     | '/_authenticated/profile'
     | '/_authenticated/purchases'
     | '/_authenticated/sales-assist'
@@ -362,6 +375,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedLocationsRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/opening-balances': {
+      id: '/_authenticated/opening-balances'
+      path: '/opening-balances'
+      fullPath: '/opening-balances'
+      preLoaderRoute: typeof AuthenticatedOpeningBalancesRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/profile': {
       id: '/_authenticated/profile'
       path: '/profile'
@@ -443,6 +463,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedEntriesRoute: typeof AuthenticatedEntriesRoute
   AuthenticatedItemsRoute: typeof AuthenticatedItemsRoute
   AuthenticatedLocationsRoute: typeof AuthenticatedLocationsRoute
+  AuthenticatedOpeningBalancesRoute: typeof AuthenticatedOpeningBalancesRoute
   AuthenticatedProfileRoute: typeof AuthenticatedProfileRoute
   AuthenticatedPurchasesRoute: typeof AuthenticatedPurchasesRoute
   AuthenticatedSalesAssistRoute: typeof AuthenticatedSalesAssistRoute
@@ -463,6 +484,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedEntriesRoute: AuthenticatedEntriesRoute,
   AuthenticatedItemsRoute: AuthenticatedItemsRoute,
   AuthenticatedLocationsRoute: AuthenticatedLocationsRoute,
+  AuthenticatedOpeningBalancesRoute: AuthenticatedOpeningBalancesRoute,
   AuthenticatedProfileRoute: AuthenticatedProfileRoute,
   AuthenticatedPurchasesRoute: AuthenticatedPurchasesRoute,
   AuthenticatedSalesAssistRoute: AuthenticatedSalesAssistRoute,

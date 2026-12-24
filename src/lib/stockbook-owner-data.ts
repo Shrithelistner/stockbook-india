@@ -25,7 +25,7 @@ export async function loadOwnerData() {
       supabase
         .from("trading_entries")
         .select(
-          "id,kind,item_id,customer_id,supplier_id,quantity,rate,total_amount,payment_amount,direction,created_at,notes,entry_date,salesman_id,bill_no,with_gst,gst_rate,gst_amount,charge_type",
+          "id,kind,item_id,customer_id,supplier_id,quantity,rate,total_amount,payment_amount,direction,created_at,notes,entry_date,salesman_id,bill_no,with_gst,gst_rate,gst_amount,charge_type,is_opening",
         )
         .is("deleted_at", null)
         .order("id")
