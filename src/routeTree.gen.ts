@@ -28,6 +28,7 @@ import { Route as AuthenticatedSalesmenRouteImport } from './routes/_authenticat
 import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated.settings'
 import { Route as AuthenticatedStaffRouteImport } from './routes/_authenticated.staff'
 import { Route as AuthenticatedStockCountRouteImport } from './routes/_authenticated.stock-count'
+import { Route as AuthenticatedStockInsightsRouteImport } from './routes/_authenticated.stock-insights'
 import { Route as AuthenticatedSuppliersRouteImport } from './routes/_authenticated.suppliers'
 import { Route as AuthenticatedUsersRouteImport } from './routes/_authenticated.users'
 import { Route as AuthenticatedRecordEntityRecordIdRouteImport } from './routes/_authenticated.record.$entity.$recordId'
@@ -128,6 +129,12 @@ const AuthenticatedStockCountRoute = AuthenticatedStockCountRouteImport.update({
   path: '/stock-count',
   getParentRoute: () => AuthenticatedRoute,
 } as any)
+const AuthenticatedStockInsightsRoute =
+  AuthenticatedStockInsightsRouteImport.update({
+    id: '/stock-insights',
+    path: '/stock-insights',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedSuppliersRoute = AuthenticatedSuppliersRouteImport.update({
   id: '/suppliers',
   path: '/suppliers',
@@ -164,6 +171,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthenticatedSettingsRoute
   '/staff': typeof AuthenticatedStaffRoute
   '/stock-count': typeof AuthenticatedStockCountRoute
+  '/stock-insights': typeof AuthenticatedStockInsightsRoute
   '/suppliers': typeof AuthenticatedSuppliersRoute
   '/users': typeof AuthenticatedUsersRoute
   '/record/$entity/$recordId': typeof AuthenticatedRecordEntityRecordIdRoute
@@ -187,6 +195,7 @@ export interface FileRoutesByTo {
   '/settings': typeof AuthenticatedSettingsRoute
   '/staff': typeof AuthenticatedStaffRoute
   '/stock-count': typeof AuthenticatedStockCountRoute
+  '/stock-insights': typeof AuthenticatedStockInsightsRoute
   '/suppliers': typeof AuthenticatedSuppliersRoute
   '/users': typeof AuthenticatedUsersRoute
   '/record/$entity/$recordId': typeof AuthenticatedRecordEntityRecordIdRoute
@@ -212,6 +221,7 @@ export interface FileRoutesById {
   '/_authenticated/settings': typeof AuthenticatedSettingsRoute
   '/_authenticated/staff': typeof AuthenticatedStaffRoute
   '/_authenticated/stock-count': typeof AuthenticatedStockCountRoute
+  '/_authenticated/stock-insights': typeof AuthenticatedStockInsightsRoute
   '/_authenticated/suppliers': typeof AuthenticatedSuppliersRoute
   '/_authenticated/users': typeof AuthenticatedUsersRoute
   '/_authenticated/record/$entity/$recordId': typeof AuthenticatedRecordEntityRecordIdRoute
@@ -237,6 +247,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/staff'
     | '/stock-count'
+    | '/stock-insights'
     | '/suppliers'
     | '/users'
     | '/record/$entity/$recordId'
@@ -260,6 +271,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/staff'
     | '/stock-count'
+    | '/stock-insights'
     | '/suppliers'
     | '/users'
     | '/record/$entity/$recordId'
@@ -284,6 +296,7 @@ export interface FileRouteTypes {
     | '/_authenticated/settings'
     | '/_authenticated/staff'
     | '/_authenticated/stock-count'
+    | '/_authenticated/stock-insights'
     | '/_authenticated/suppliers'
     | '/_authenticated/users'
     | '/_authenticated/record/$entity/$recordId'
@@ -431,6 +444,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedStockCountRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/stock-insights': {
+      id: '/_authenticated/stock-insights'
+      path: '/stock-insights'
+      fullPath: '/stock-insights'
+      preLoaderRoute: typeof AuthenticatedStockInsightsRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/suppliers': {
       id: '/_authenticated/suppliers'
       path: '/suppliers'
@@ -471,6 +491,7 @@ interface AuthenticatedRouteChildren {
   AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
   AuthenticatedStaffRoute: typeof AuthenticatedStaffRoute
   AuthenticatedStockCountRoute: typeof AuthenticatedStockCountRoute
+  AuthenticatedStockInsightsRoute: typeof AuthenticatedStockInsightsRoute
   AuthenticatedSuppliersRoute: typeof AuthenticatedSuppliersRoute
   AuthenticatedUsersRoute: typeof AuthenticatedUsersRoute
   AuthenticatedRecordEntityRecordIdRoute: typeof AuthenticatedRecordEntityRecordIdRoute
@@ -492,6 +513,7 @@ const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
   AuthenticatedStaffRoute: AuthenticatedStaffRoute,
   AuthenticatedStockCountRoute: AuthenticatedStockCountRoute,
+  AuthenticatedStockInsightsRoute: AuthenticatedStockInsightsRoute,
   AuthenticatedSuppliersRoute: AuthenticatedSuppliersRoute,
   AuthenticatedUsersRoute: AuthenticatedUsersRoute,
   AuthenticatedRecordEntityRecordIdRoute:

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { loadStock } from "@/lib/stockbook-stock";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ClipboardCheck } from "lucide-react";
 import { toast } from "sonner";
@@ -30,26 +31,6 @@ import {
   type CountReason,
   type CountRow,
 } from "@/lib/stockbook-stock-count";
-
-const STAFF_PAGE = 25;
-
-/** Every active item with its stock now and average cost (the stock function returns 25 at a time). */
-async function loadStock() {
-  const rows: {
-    id: string;
-    name: string;
-    unit: string;
-    current_stock: number;
-    average_cost: number;
-  }[] = [];
-  for (let offset = 0; offset < 20_000; offset += STAFF_PAGE) {
-    const r = await supabase.rpc("stockbook_stock", { p_query: "", p_offset: offset });
-    if (r.error) throw r.error;
-    rows.push(...r.data);
-    if (r.data.length < STAFF_PAGE) break;
-  }
-  return rows;
-}
 
 export function StockCountPage() {
   const { user } = useStockbookAuth();
