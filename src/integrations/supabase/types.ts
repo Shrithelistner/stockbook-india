@@ -156,6 +156,7 @@ export type Database = {
           created_at: string
           created_by: string
           credit_days: number
+          credit_limit: number
           default_salesman: string | null
           deleted_at: string | null
           deleted_by: string | null
@@ -173,6 +174,7 @@ export type Database = {
           created_at?: string
           created_by?: string
           credit_days?: number
+          credit_limit?: number
           default_salesman?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
@@ -189,6 +191,7 @@ export type Database = {
           created_at?: string
           created_by?: string
           credit_days?: number
+          credit_limit?: number
           default_salesman?: string | null
           deleted_at?: string | null
           deleted_by?: string | null
@@ -1188,6 +1191,14 @@ export type Database = {
         Returns: {
           id: string
           name: string
+          outstanding: number
+        }[]
+      }
+      stockbook_customer_credit: {
+        Args: { p_customer: string }
+        Returns: {
+          credit_days: number
+          credit_limit: number
           outstanding: number
         }[]
       }

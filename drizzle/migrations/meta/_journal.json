@@ -141,6 +141,13 @@
       "when": 1798136382500,
       "tag": "0019_staff_invoices_quick_customers",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798137496300,
+      "tag": "0020_customer_credit_limit",
+      "breakpoints": true
     }
   ]
 }
