@@ -1174,6 +1174,15 @@ export type Database = {
         Args: { p_id: string; p_restore?: boolean }
         Returns: undefined
       }
+      stockbook_city_options: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          id: string
+          name: string
+          state_id: string
+          state_name: string
+        }[]
+      }
       stockbook_customer_balances: {
         Args: { p_offset?: number; p_query?: string }
         Returns: {
@@ -1245,6 +1254,7 @@ export type Database = {
           stock_value: number
         }[]
       }
+      stockbook_invoice_data: { Args: { p_entry: string }; Returns: Json }
       stockbook_is_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
       stockbook_item_stats: {
         Args: Record<PropertyKey, never>
@@ -1308,6 +1318,15 @@ export type Database = {
           paid_total: number
           pending_total: number
         }[]
+      }
+      stockbook_quick_add_customer: {
+        Args: {
+          p_city: string
+          p_gstin?: string
+          p_name: string
+          p_phone: string
+        }
+        Returns: string
       }
       stockbook_salesman_names: {
         Args: Record<PropertyKey, never>
