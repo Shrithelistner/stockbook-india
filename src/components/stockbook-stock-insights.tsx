@@ -1,5 +1,9 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { useStockbookAuth } from "@/hooks/use-stockbook-auth";
+import { asPreferences, loadPreferences, updatePreferences } from "@/lib/stockbook-preferences";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,12 +24,74 @@ import {
   itemMargins,
   lastYear,
   purchasePlanner,
+  reorderPlan,
   slowMoving,
+  type BoughtLine,
 } from "@/lib/stockbook-insights";
 import { downloadCsv, ownerDataQuery } from "@/lib/stockbook-owner-data";
 import { loadStock } from "@/lib/stockbook-stock";
 
 const formatRupees = (n: number) => formatExact(Math.round(n));
+
+/** Reorder settings kept in the owner's preferences: days of stock to keep and delivery days. */
+type ReorderSettings = { cover_days: number; default_lead: number; lead: Record<string, number> };
+function asReorderSettings(value: unknown): ReorderSettings {
+  const v = asPreferences(value);
+  const lead = asPreferences(v["lead"]);
+  const n = (x: unknown, d: number) =>
+    x !== undefined && x !== null && Number.isFinite(Number(x)) && Number(x) >= 0 ? Number(x) : d;
+  return {
+    cover_days: n(v["cover_days"], 30),
+    default_lead: n(v["default_lead"], 15),
+    lead: Object.fromEntries(
+      Object.entries(lead)
+        .filter(([, d]) => Number.isFinite(Number(d)) && Number(d) >= 0)
+        .map(([k, d]) => [k, Number(d)]),
+    ),
+  };
+}
+
+function DaysBox({
+  label,
+  value,
+  onSave,
+  id,
+}: {
+  label: string;
+  value: number;
+  onSave: (days: number) => void;
+  id: string;
+}) {
+  const [text, setText] = useState(String(value));
+  const commit = () => {
+    const d = Math.round(Number(text));
+    if (text.trim() === "" || !Number.isFinite(d) || d < 0 || d > 365) {
+      setText(String(value));
+      return;
+    }
+    if (d !== value) onSave(d);
+  };
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id} className="text-xs">
+        {label}
+      </Label>
+      <Input
+        id={id}
+        type="number"
+        min="0"
+        max="365"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") commit();
+        }}
+        className="w-28"
+      />
+    </div>
+  );
+}
 const niceDate = (d: string | null) => (d ? periodOf(d, "day").label : "Never");
 
 function Table({
@@ -92,7 +158,73 @@ export function StockInsightsPage() {
   const [marginDays, setMarginDays] = useState("90");
   const [minMargin, setMinMargin] = useState("10");
 
+  const { user } = useStockbookAuth();
+  const qc = useQueryClient();
+  const prefs = useQuery({
+    queryKey: ["stockbook", "preferences", user?.id],
+    enabled: Boolean(user),
+    queryFn: () => loadPreferences(user?.id ?? ""),
+  });
+  const reorderSettings = asReorderSettings(prefs.data?.["reorder"]);
+  const settingsKey = JSON.stringify(reorderSettings);
+  const saveReorder = useMutation({
+    mutationFn: async (change: (s: ReorderSettings) => ReorderSettings) => {
+      if (!user) return;
+      await updatePreferences(user.id, (current) => ({
+        ...current,
+        reorder: change(asReorderSettings(current["reorder"])),
+      }));
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["stockbook", "preferences", user?.id] }),
+    onError: () => toast.error("That setting could not be saved. Please try again."),
+  });
   const data = owner.data;
+  const bought = useMemo<BoughtLine[]>(() => {
+    if (!data) return [];
+    const head = new Map(data.purchases.map((p) => [p.id, p]));
+    return data.purchaseLines.flatMap((l) => {
+      const p = head.get(l.purchase_id);
+      if (!p || !l.item_id) return [];
+      return [
+        {
+          item_id: l.item_id,
+          date: String(p.purchase_date ?? ""),
+          supplier_id: p.supplier_id ?? null,
+          supplier_name: p.supplier_name ?? "",
+          import: p.purchase_type === "import",
+          quantity: Number(l.quantity),
+          rate: Number(l.rate),
+          landed: Number(l.base_amount) + Number(l.allocated_extra),
+        },
+      ];
+    });
+  }, [data]);
+  const reorder = useMemo(
+    () =>
+      data && stock.data
+        ? reorderPlan(
+            data.entries,
+            stock.data,
+            bought,
+            today,
+            reorderSettings.cover_days,
+            (supplier) =>
+              (supplier ? reorderSettings.lead[supplier] : undefined) ??
+              reorderSettings.default_lead,
+          )
+        : [],
+    // reorderSettings is rebuilt each render; settingsKey changes only when the values do.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [data, stock.data, bought, today, settingsKey],
+  );
+  const bySupplier = useMemo(() => {
+    const groups = new Map<string, typeof reorder>();
+    for (const r of reorder) {
+      const key = r.supplier_id ?? "";
+      groups.set(key, [...(groups.get(key) ?? []), r]);
+    }
+    return [...groups.entries()];
+  }, [reorder]);
   const planner = useMemo(
     () =>
       data && stock.data ? purchasePlanner(data.entries, stock.data, period.from, period.to) : [],
@@ -132,12 +264,166 @@ export function StockInsightsPage() {
           What to buy, what isn&apos;t selling, and where margins are thin.
         </p>
       </header>
-      <Tabs defaultValue="planner">
+      <Tabs defaultValue="reorder">
         <TabsList className="flex-wrap">
+          <TabsTrigger value="reorder">Reorder list</TabsTrigger>
           <TabsTrigger value="planner">Purchase planner</TabsTrigger>
           <TabsTrigger value="slow">Slow-moving stock</TabsTrigger>
           <TabsTrigger value="margin">Low-margin items</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="reorder" className="mt-4 space-y-4">
+          <p className="max-w-3xl text-sm text-muted-foreground">
+            What to order now, judged from your sales. The app takes how fast each item sold in the
+            last 3 months and adjusts for the season using last year (for example a busier Diwali
+            month). It then covers the days you choose plus the supplier&apos;s delivery time, less
+            the stock you have. Check the quantities and change them if you know better. Set each
+            supplier&apos;s delivery days next to their name; the rest use the usual delivery days.
+          </p>
+          <div className="flex flex-wrap items-end gap-3">
+            <DaysBox
+              key={`cover-${reorderSettings.cover_days}`}
+              id="cover-days"
+              label="Keep stock for (days)"
+              value={reorderSettings.cover_days}
+              onSave={(d) => saveReorder.mutate((r) => ({ ...r, cover_days: d }))}
+            />
+            <DaysBox
+              key={`lead-${reorderSettings.default_lead}`}
+              id="default-lead"
+              label="Usual delivery (days)"
+              value={reorderSettings.default_lead}
+              onSave={(d) => saveReorder.mutate((r) => ({ ...r, default_lead: d }))}
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!reorder.length}
+              onClick={() =>
+                downloadCsv(
+                  `stockbook-reorder-list-${today}.csv`,
+                  toCsv(
+                    [
+                      "Supplier",
+                      "Item",
+                      "Unit",
+                      "Sells per month",
+                      "Season vs usual %",
+                      "Stock now",
+                      "Order",
+                      "Last rate",
+                      "Approx cost",
+                    ],
+                    reorder.map((r) => [
+                      r.supplier_name,
+                      r.name,
+                      r.unit,
+                      r.perMonth,
+                      r.seasonPct ?? "",
+                      r.stock,
+                      r.order,
+                      r.lastRate ?? "",
+                      r.value,
+                    ]),
+                  ),
+                )
+              }
+            >
+              <Download className="size-3" /> CSV
+            </Button>
+          </div>
+          {reorder.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              Nothing to order: your stock covers the coming days, or there are no sales yet to
+              judge from.
+            </p>
+          ) : (
+            <>
+              <p className="text-sm font-medium">
+                {reorder.length} item(s) to order, about{" "}
+                {formatRupees(reorder.reduce((s, r) => s + r.value, 0))} at last landed cost
+              </p>
+              {bySupplier.map(([supplierId, rows]) => (
+                <section key={supplierId || "none"} className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h3 className="font-semibold">
+                      {rows[0]!.supplier_name}{" "}
+                      <span className="text-xs font-normal text-muted-foreground">
+                        ({rows.length} item{rows.length === 1 ? "" : "s"}, about{" "}
+                        {formatRupees(rows.reduce((s, r) => s + r.value, 0))})
+                      </span>
+                    </h3>
+                    <div className="flex flex-wrap items-end gap-2">
+                      {supplierId && (
+                        <DaysBox
+                          key={`${supplierId}-${rows[0]!.leadDays}`}
+                          id={`lead-${supplierId}`}
+                          label="Delivers in (days)"
+                          value={rows[0]!.leadDays}
+                          onSave={(d) =>
+                            saveReorder.mutate((r) => ({
+                              ...r,
+                              lead: { ...r.lead, [supplierId]: d },
+                            }))
+                          }
+                        />
+                      )}
+                      <Button asChild size="sm">
+                        <Link
+                          to="/purchases"
+                          search={(prev) => ({
+                            ...prev,
+                            restock: rows
+                              .map(
+                                (r) =>
+                                  `${r.item_id}:${r.order}:${r.lastImport ? 0 : (r.lastRate ?? 0)}`,
+                              )
+                              .join(","),
+                            restock_supplier: supplierId || undefined,
+                          })}
+                        >
+                          Make purchase
+                        </Link>
+                      </Button>
+                    </div>
+                  </div>
+                  <Table
+                    head={[
+                      "Item",
+                      "Sells per month",
+                      "Season",
+                      "Stock now",
+                      "Order",
+                      "Last rate",
+                      "Approx cost",
+                    ]}
+                    rows={rows.map((r) => [
+                      r.name,
+                      `${formatIndianNumber(r.perMonth)} ${r.unit}`,
+                      r.seasonPct === null
+                        ? "—"
+                        : r.seasonPct === 0
+                          ? "Usual"
+                          : `${r.seasonPct > 0 ? "+" : ""}${r.seasonPct}%`,
+                      `${formatIndianNumber(r.stock)} ${r.unit}`,
+                      `${formatIndianNumber(r.order)} ${r.unit}`,
+                      r.lastRate === null
+                        ? "—"
+                        : r.lastImport
+                          ? `${formatIndianNumber(r.lastRate)} (import)`
+                          : formatExact(r.lastRate),
+                      formatRupees(r.value),
+                    ])}
+                  />
+                </section>
+              ))}
+              <p className="text-xs text-muted-foreground">
+                &quot;Make purchase&quot; opens a new purchase bill with these items and quantities
+                filled in. Nothing is saved until you check it and press Save.
+              </p>
+            </>
+          )}
+        </TabsContent>
 
         <TabsContent value="planner" className="mt-4 space-y-3">
           <p className="text-sm text-muted-foreground">

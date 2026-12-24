@@ -11,10 +11,15 @@ export const Route = createFileRoute("/_authenticated/purchases")({
     sort: z.string().default("newest"),
     page: z.number().default(1).catch(1),
     tab: z.string().default("purchases"),
-    /** Item id to start a new purchase with (from "Buy more" on a low-stock item). */
+    /**
+     * Start a new purchase with these lines: "itemId" or "itemId:qty:rate", comma separated
+     * (from "Buy more" on a low-stock item, or the reorder list).
+     */
     restock: z.string().optional(),
+    /** Supplier for that new purchase (from the reorder list). */
+    restock_supplier: z.string().optional(),
   }),
-  loaderDeps: ({ search: { restock: _restock, ...search } }) => search,
+  loaderDeps: ({ search: { restock: _restock, restock_supplier: _supplier, ...search } }) => search,
   loader: ({ context, deps }) =>
     context.queryClient.ensureQueryData(purchaseQueryOptions(deps)).then(() => undefined),
   head: () => ({

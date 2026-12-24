@@ -534,8 +534,19 @@ export function PurchasesPage({
   useEffect(() => {
     if (!search.restock) return;
     fresh();
-    setLines([{ item_id: search.restock, quantity: 1, rate: 0, manual_extra: 0 }]);
-    onSearchChange({ restock: undefined });
+    setLines(
+      search.restock.split(",").map((part) => {
+        const [item_id = "", qty, rate] = part.split(":");
+        return {
+          item_id,
+          quantity: Math.max(1, Number(qty) || 1),
+          rate: Math.max(0, Number(rate) || 0),
+          manual_extra: 0,
+        };
+      }),
+    );
+    if (search.restock_supplier) setSupplier(search.restock_supplier);
+    onSearchChange({ restock: undefined, restock_supplier: undefined });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [search.restock]);
   function edit() {
