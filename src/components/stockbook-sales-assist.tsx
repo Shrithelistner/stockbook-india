@@ -514,7 +514,7 @@ function DefaultDays({ value, onSave }: { value: number; onSave: (days: number) 
 }
 
 type Row = {
-  customer: { id: string; name: string; phone: string; credit_days: number };
+  customer: { id: string; name: string; phone: string; credit_days: number; credit_limit: number };
   city: string;
   activity: ReturnType<typeof customerActivity> extends Map<string, infer A>
     ? A | undefined
@@ -704,7 +704,10 @@ function CustomerPanel({
         <h3 className="font-semibold">
           Open bills{" "}
           <span className="text-xs font-normal text-muted-foreground">
-            (credit {row.customer.credit_days} days)
+            (credit {row.customer.credit_days} days
+            {row.customer.credit_limit > 0 &&
+              `, limit ${formatRupees(row.customer.credit_limit)}${balance > row.customer.credit_limit ? " — over the limit" : ""}`}
+            )
           </span>
         </h3>
         {row.ageing.open.length === 0 ? (
