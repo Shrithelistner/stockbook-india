@@ -97,6 +97,8 @@ export function EntriesPage({
   const [bilty, setBilty] = useState("");
   const [hamali, setHamali] = useState("");
   const [freight, setFreight] = useState("");
+  const [other, setOther] = useState("");
+  const [otherNote, setOtherNote] = useState("");
   const [settle, setSettle] = useState(false);
   const [lines, setLines] = useState<BillLine[]>([{ item: "", quantity: "1", rate: "" }]);
   const [customer, setCustomer] = useState("");
@@ -210,9 +212,10 @@ export function EntriesPage({
         kind === "sales" || kind === "sale_charges" || (kind === "returns" && party === "customer");
       const hamaliAmount = kind === "sales" && !editing ? Number(hamali || 0) : 0;
       const freightAmount = kind === "sales" && !editing ? Number(freight || 0) : 0;
-      if (hamaliAmount < 0 || freightAmount < 0)
-        throw new Error("Hamali and freight cannot be negative.");
-      const hasCharges = hamaliAmount > 0 || freightAmount > 0;
+      const otherAmount = kind === "sales" && !editing ? Number(other || 0) : 0;
+      if (hamaliAmount < 0 || freightAmount < 0 || otherAmount < 0)
+        throw new Error("Hamali, freight and other charges cannot be negative.");
+      const hasCharges = hamaliAmount > 0 || freightAmount > 0 || otherAmount > 0;
       const bill =
         billNo.trim() ||
         (!editing && kind === "sales" && (read.lines.length > 1 || hasCharges)
@@ -247,8 +250,8 @@ export function EntriesPage({
         ...transportFields,
       };
       const rowsToSave: Record<string, unknown>[] = read.lines.map((l) => ({ ...base, ...l }));
-      // Hamali and freight go on the same bill, billed to the customer.
-      const charge = (type: "hamali" | "freight", value: number) => ({
+      // Hamali, freight and other charges go on the same bill, billed to the customer.
+      const charge = (type: "hamali" | "freight" | "other", value: number, note = "") => ({
         ...base,
         kind: "sale_charges",
         item_id: null,
@@ -258,10 +261,12 @@ export function EntriesPage({
         direction: "out",
         salesman_id: null,
         charge_type: type,
-        notes: "",
+        notes: note,
       });
       if (hamaliAmount > 0) rowsToSave.push(charge("hamali", hamaliAmount));
       if (freightAmount > 0) rowsToSave.push(charge("freight", freightAmount));
+      if (otherAmount > 0)
+        rowsToSave.push(charge("other", otherAmount, otherNote.trim().slice(0, 60)));
       // "Clear the rest as discount": the payment plus a discount for what is left, saved together.
       const leftover =
         !editing && kind === "payments" && party === "customer" && direction === "in" && settle
@@ -344,6 +349,8 @@ export function EntriesPage({
     setBilty(row?.bilty_no ?? "");
     setHamali("");
     setFreight("");
+    setOther("");
+    setOtherNote("");
     setSettle(false);
     setLines([
       {
@@ -395,7 +402,9 @@ export function EntriesPage({
             value: Number(l.quantity || 0) * Number(l.rate || 0),
             gstRate: l.gst ? Number(l.gst) : l.item ? itemRates.data?.get(l.item) : undefined,
           })),
-          kind === "sales" && !editing ? Number(hamali || 0) + Number(freight || 0) : 0,
+          kind === "sales" && !editing
+            ? Number(hamali || 0) + Number(freight || 0) + Number(other || 0)
+            : 0,
         )
       : null;
   const billTotal = lines.reduce(
@@ -405,7 +414,7 @@ export function EntriesPage({
   const firstLine = lines[0] ?? { item: "", quantity: "0", rate: "0" };
   const total =
     kind === "sales"
-      ? billTotal + (editing ? 0 : Number(hamali || 0) + Number(freight || 0))
+      ? billTotal + (editing ? 0 : Number(hamali || 0) + Number(freight || 0) + Number(other || 0))
       : entryTotal(
           kind,
           Number(firstLine.quantity),
@@ -1073,10 +1082,34 @@ export function EntriesPage({
                     className="mt-2"
                   />
                 </div>
-                {withGst && (Number(hamali) > 0 || Number(freight) > 0) && (
+                <div>
+                  <Label htmlFor="entry-other">Other charges</Label>
+                  <Input
+                    id="entry-other"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={other}
+                    placeholder="0"
+                    onChange={(e) => setOther(e.target.value)}
+                    className="mt-2"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="entry-other-note">What for</Label>
+                  <Input
+                    id="entry-other-note"
+                    value={otherNote}
+                    maxLength={60}
+                    placeholder="e.g. Packing, cartons"
+                    onChange={(e) => setOtherNote(e.target.value)}
+                    className="mt-2"
+                  />
+                </div>
+                {withGst && (Number(hamali) > 0 || Number(freight) > 0 || Number(other) > 0) && (
                   <p className="col-span-2 text-xs text-muted-foreground">
-                    On a GST bill, hamali and freight get GST at the rate of the bill&apos;s largest
-                    item.
+                    On a GST bill, hamali, freight and other charges get GST at the rate of the
+                    bill&apos;s largest item.
                   </p>
                 )}
               </div>
@@ -1151,14 +1184,17 @@ export function EntriesPage({
                   )}
                   {kind === "sales" &&
                     !editing &&
-                    Number(hamali || 0) + Number(freight || 0) > 0 && (
+                    Number(hamali || 0) + Number(freight || 0) + Number(other || 0) > 0 && (
                       <p>
-                        Hamali/freight {formatRupees(Number(hamali || 0) + Number(freight || 0))}
+                        Charges{" "}
+                        {formatRupees(
+                          Number(hamali || 0) + Number(freight || 0) + Number(other || 0),
+                        )}
                       </p>
                     )}
                   {gstPreview.chargeGst > 0 && (
                     <p>
-                      GST on hamali/freight {formatIndianNumber(gstPreview.chargeRate)}% ={" "}
+                      GST on charges {formatIndianNumber(gstPreview.chargeRate)}% ={" "}
                       {formatRupees(gstPreview.chargeGst)}
                     </p>
                   )}
