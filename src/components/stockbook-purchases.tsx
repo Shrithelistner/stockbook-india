@@ -44,6 +44,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
+import { SupplierLedgerSheet } from "@/components/stockbook-supplier-ledger";
 import type { Tables, Json } from "@/integrations/supabase/types";
 import { loadAccess } from "@/lib/stockbook-access";
 import { useStockbookAuth } from "@/hooks/use-stockbook-auth";
@@ -290,6 +291,7 @@ export function PurchasesPage({
   const [date, setDate] = useState(today());
   const [due, setDue] = useState("");
   const [supplier, setSupplier] = useState("");
+  const [ledgerFor, setLedgerFor] = useState<{ id: string; name: string } | null>(null);
   const [notes, setNotes] = useState("");
   const [method, setMethod] = useState<AllocationMethod>("value");
   const [charges, setCharges] = useState<Record<string, number>>({});
@@ -746,12 +748,16 @@ export function PurchasesPage({
           {suppliers.isError && <p role="alert">Supplier balances could not load.</p>}
           {suppliers.isLoading && <p className="py-6">Loading supplier balances…</p>}
           {suppliers.data?.map((s) => (
-            <div
+            <button
+              type="button"
               key={s.id}
-              className="mt-4 grid gap-3 border-t pt-4 sm:grid-cols-[minmax(0,1fr)_repeat(3,130px)]"
+              onClick={() => setLedgerFor({ id: s.id, name: s.name })}
+              className="mt-4 grid w-full gap-3 border-t pt-4 text-left transition-colors hover:bg-muted/40 sm:grid-cols-[minmax(0,1fr)_repeat(3,130px)]"
             >
               <div>
-                <p className="font-semibold">{s.name}</p>
+                <p className="font-semibold text-primary underline-offset-2 hover:underline">
+                  {s.name}
+                </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   Next due {dateText(s.next_due)}
                 </p>
@@ -768,8 +774,13 @@ export function PurchasesPage({
                 <p className="text-xs text-muted-foreground">Pending / credit</p>
                 <p className="font-semibold text-primary">{formatRupees(s.pending_amount)}</p>
               </div>
-            </div>
+            </button>
           ))}
+          <p className="mt-4 text-xs text-muted-foreground">
+            Tap a supplier to see their full account: every bill, payment and return, with a running
+            balance and a statement to send them.
+          </p>
+          <SupplierLedgerSheet supplier={ledgerFor} onClose={() => setLedgerFor(null)} />
           {suppliers.data?.length === 0 && (
             <p className="py-8 text-center text-muted-foreground">No suppliers found.</p>
           )}
