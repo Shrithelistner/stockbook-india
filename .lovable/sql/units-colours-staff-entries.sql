@@ -144,7 +144,9 @@ BEGIN
   IF NEW.colours=OLD.colours AND NEW.quantity=OLD.quantity THEN RETURN NEW; END IF;
  END IF;
  NEW.colours:=public.stockbook_check_colours(NEW.item_id,NEW.owner_id,NEW.colours,NEW.quantity,
-  CASE WHEN TG_OP='UPDATE' AND NEW.item_id=OLD.item_id THEN OLD.colours ELSE '[]'::jsonb END);
+  CASE WHEN TG_OP='UPDATE' THEN CASE WHEN NEW.item_id=OLD.item_id THEN OLD.colours ELSE '[]'::jsonb END
+   -- Saving a whole bill again (an upsert) arrives here as an insert first, so look up the saved line.
+   ELSE (SELECT t.colours FROM public.trading_entries t WHERE t.id=NEW.id AND t.owner_id=NEW.owner_id AND t.item_id=NEW.item_id) END);
  RETURN NEW;
 END $function$;
 REVOKE ALL ON FUNCTION public.stockbook_entry_colours() FROM public,anon,authenticated;
