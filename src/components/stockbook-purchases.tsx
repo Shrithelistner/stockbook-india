@@ -276,10 +276,8 @@ export function PurchasesPage({
     canChangeEntry(
       user?.id ?? "",
       p.created_by ?? "",
-      p.created_at ?? "",
       Boolean(access.data?.enabled),
       permitted(action) && permitted("purchases"),
-      Date.now(),
     );
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<Purchase | null>(null);
@@ -1298,10 +1296,8 @@ export function PurchasesPage({
                           canChangeEntry(
                             user?.id ?? "",
                             p.created_by,
-                            p.created_at,
                             Boolean(access.data?.enabled),
                             permitted("payments") && permitted("delete_own"),
-                            Date.now(),
                           )) && (
                           <Button
                             size="sm"

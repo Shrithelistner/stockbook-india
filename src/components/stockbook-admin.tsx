@@ -38,8 +38,8 @@ const permissionLabels = {
   discounts: "Enter discounts allowed",
   write_offs: "Enter bad debt write-offs",
   balance_adjustments: "Adjust customer and supplier balances",
-  edit_own: "Edit own entries within 24 hours",
-  delete_own: "Delete own entries within 24 hours",
+  edit_own: "Edit own entries",
+  delete_own: "Delete own entries",
 };
 function Header({ title, description }: { title: string; description: string }) {
   return (

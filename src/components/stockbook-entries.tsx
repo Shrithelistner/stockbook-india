@@ -398,11 +398,9 @@ export function EntriesPage({
       canChangeEntry(
         user?.id ?? "",
         row.created_by,
-        row.created_at,
         Boolean(access.data?.enabled),
         permissions[key] === true &&
           permissions[row.kind === "sale_charges" ? "sales" : row.kind] === true,
-        Date.now(),
       )
     );
   }
@@ -562,6 +560,7 @@ export function EntriesPage({
               own={group.rows.every((row) => user?.id === row.created_by)}
               canEdit={allow("edit_own")}
               canDelete={allow("delete_own")}
+              canEnterLr={owner || permissions["sales"] === true}
               busy={archive.isPending || fixBillNo.isPending}
               onEdit={() => show(group)}
               onDelete={() => setConfirm(group)}
@@ -600,8 +599,8 @@ export function EntriesPage({
         </Button>
       </div>
       <p className="mt-4 text-xs text-muted-foreground">
-        Staff can edit or delete only their own entries within 24 hours, when the owner permits it.
-        Deleting reverses an entry's stock and balance effect; deleted entries can be restored.
+        Staff can edit or delete only their own entries, when the owner permits it. Deleting
+        reverses an entry's stock and balance effect; deleted entries can be restored.
       </p>
       <AlertDialog open={Boolean(confirm)} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent>

@@ -71,16 +71,14 @@ export function entryAmount(row: {
   return Number(row.total_amount ?? 0) + Number(row.gst_amount ?? 0);
 }
 
+/** Staff may change their own entries, on any day, when the owner permits it. */
 export function canChangeEntry(
   userId: string,
   creatorId: string,
-  createdAt: string,
   enabled: boolean,
   permitted: boolean,
-  now: number,
 ) {
-  const age = now - Date.parse(createdAt);
-  return enabled && permitted && userId === creatorId && age >= 0 && age < 86400000;
+  return enabled && permitted && userId === creatorId;
 }
 
 /** Today's date in India (YYYY-MM-DD), whatever the device's time zone. */
