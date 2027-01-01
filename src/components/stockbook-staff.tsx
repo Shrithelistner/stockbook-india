@@ -5,6 +5,7 @@ import { Link } from "@tanstack/react-router";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { canListParties } from "@/lib/stockbook-access";
 import { formatIndianNumber, formatRupees } from "@/lib/stockbook";
 export function StaffWorkspace() {
   const [typed, setQ] = useState("");
@@ -18,8 +19,10 @@ export function StaffWorkspace() {
       return r.data;
     },
   });
+  const showCustomers = canListParties(false, q);
   const customers = useQuery({
     queryKey: ["stockbook", "staff-customers", q, page],
+    enabled: showCustomers,
     queryFn: async () => {
       const r = await supabase.rpc("stockbook_customer_balances", {
         p_query: q,
@@ -34,7 +37,7 @@ export function StaffWorkspace() {
       <p className="text-xs font-bold uppercase tracking-widest text-primary">Staff workspace</p>
       <h1 className="mt-2 font-display text-3xl font-extrabold">Stock & customers</h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        Stock quantities, cost-based stock value and customer outstanding balances.
+        Stock quantities and cost-based stock value. Search a customer to see what they owe.
       </p>
       <Button asChild className="mt-5">
         <Link to="/entries">Open entries</Link>
@@ -72,7 +75,15 @@ export function StaffWorkspace() {
           )}
         </section>
         <section className="rounded-2xl border bg-card p-5">
-          <h2 className="mb-4 font-bold">Customer names</h2>
+          <h2 className="mb-4 font-bold">Customers</h2>
+          {!showCustomers && (
+            <p className="text-sm text-muted-foreground">
+              Type at least 2 letters of the customer's name in the search box above.
+            </p>
+          )}
+          {showCustomers && customers.isLoading && (
+            <p className="text-sm text-muted-foreground">Searching…</p>
+          )}
           {customers.data?.map((customer) => (
             <p key={customer.id} className="flex justify-between gap-3 border-t py-3 text-sm">
               <span>{customer.name}</span>
