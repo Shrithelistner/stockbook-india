@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { LrReminder } from "@/components/stockbook-lr";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,7 @@ export function StaffWorkspace() {
       <Button asChild className="mt-5">
         <Link to="/entries">Open entries</Link>
       </Button>
+      <LrReminder className="mt-5" />
       <Input
         aria-label="Search stock and customers"
         placeholder="Search stock and customers"

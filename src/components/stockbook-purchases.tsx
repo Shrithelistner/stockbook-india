@@ -441,9 +441,11 @@ export function PurchasesPage({
       });
       if (r.error) throw r.error;
     },
-    onSuccess: async () => {
+    onSuccess: async (_, p) => {
       setSelected(null);
-      toast.success("Purchase archive status updated.");
+      toast.success(
+        p.deleted_at ? "Purchase restored." : "Purchase deleted. You can restore it from Deleted.",
+      );
       await invalidate();
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -687,7 +689,7 @@ export function PurchasesPage({
               ["pending", "Pending"],
               ["paid", "Paid / credit"],
               ["overdue", "Overdue"],
-              ["archived", "Archived"],
+              ["archived", "Deleted"],
             ]}
           />
           <Choice
@@ -844,7 +846,7 @@ export function PurchasesPage({
                   }
                 >
                   {p.deleted_at
-                    ? "Archived"
+                    ? "Deleted"
                     : num(p.pending_amount) <= 0
                       ? "Paid / credit"
                       : p.due_date && p.due_date < today()
@@ -1278,7 +1280,7 @@ export function PurchasesPage({
                         <div>
                           <p className="font-semibold">
                             {formatRupees(p.amount)} · {dateText(p.payment_date)}
-                            {p.deleted_at ? " · Archived" : ""}
+                            {p.deleted_at ? " · Deleted" : ""}
                           </p>
                           <p className="mt-1 text-muted-foreground">{p.notes}</p>
                         </div>
@@ -1297,7 +1299,7 @@ export function PurchasesPage({
                             disabled={archivePayment.isPending}
                             onClick={() => archivePayment.mutate(p)}
                           >
-                            {p.deleted_at ? "Restore payment" : "Archive payment"}
+                            {p.deleted_at ? "Restore payment" : "Delete payment"}
                           </Button>
                         )}
                       </div>
@@ -1336,7 +1338,7 @@ export function PurchasesPage({
                         onClick={() => archive.mutate(active)}
                       >
                         <Archive className="size-4" />
-                        {active.deleted_at ? "Restore purchase" : "Archive purchase"}
+                        {active.deleted_at ? "Restore purchase" : "Delete purchase"}
                       </Button>
                     )}
                   </div>
