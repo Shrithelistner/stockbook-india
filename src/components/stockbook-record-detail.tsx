@@ -18,6 +18,9 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ItemColourStock } from "@/components/stockbook-colours";
+import { contactText } from "@/lib/stockbook-contacts";
+import { useOwnerUnlocked } from "@/hooks/use-owner-unlocked";
+import { ContactLockButton } from "@/components/stockbook-contact-lock";
 import { supabase } from "@/integrations/supabase/client";
 import {
   calculateStockValue,
@@ -76,6 +79,9 @@ export function StockbookRecordDetail({
   onBack: () => void;
   onEdit: (name: string) => void;
 }) {
+  const party = entity === "customers" || entity === "suppliers";
+  const unlocked = useOwnerUnlocked();
+  const showContacts = !party || unlocked;
   const detail = useQuery({
     queryKey: ["stockbook", "detail", entity, recordId],
     queryFn: async (): Promise<DetailData | null> => {
@@ -215,11 +221,12 @@ export function StockbookRecordDetail({
                 <p className="mt-1 truncate text-xs text-muted-foreground">
                   {entity === "items"
                     ? valueText(record["category"]) || "Uncategorised"
-                    : valueText(record["phone"]) || "No phone number added"}
+                    : contactText(record["phone"], showContacts, "No phone number added")}
                 </p>
               </div>
             </div>
-            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+              {party && <ContactLockButton compact />}
               {record.deleted_at ? (
                 <Badge variant="secondary" className="rounded-full">
                   <Archive className="mr-1 size-3" /> Archived
@@ -311,12 +318,18 @@ export function StockbookRecordDetail({
                 )}
                 {entity === "customers" && (
                   <>
-                    <DetailLine label="Phone" value={valueText(record["phone"]) || "Not added"} />
+                    <DetailLine
+                      label="Phone"
+                      value={contactText(record["phone"], showContacts, "Not added")}
+                    />
                     <DetailLine
                       label="Location"
                       value={[cityName, stateName].filter(Boolean).join(", ") || "Not added"}
                     />
-                    <DetailLine label="GSTIN" value={valueText(record["gstin"]) || "Not added"} />
+                    <DetailLine
+                      label="GSTIN"
+                      value={contactText(record["gstin"], showContacts, "Not added")}
+                    />
                     <DetailLine
                       label="Credit terms"
                       value={`${formatIndianNumber(valueNumber(record["credit_days"]))} days`}
@@ -326,17 +339,26 @@ export function StockbookRecordDetail({
                 )}
                 {entity === "suppliers" && (
                   <>
-                    <DetailLine label="Phone" value={valueText(record["phone"]) || "Not added"} />
+                    <DetailLine
+                      label="Phone"
+                      value={contactText(record["phone"], showContacts, "Not added")}
+                    />
                     <DetailLine
                       label="Location"
                       value={[cityName, stateName].filter(Boolean).join(", ") || "Not added"}
                     />
-                    <DetailLine label="GSTIN" value={valueText(record["gstin"]) || "Not added"} />
+                    <DetailLine
+                      label="GSTIN"
+                      value={contactText(record["gstin"], showContacts, "Not added")}
+                    />
                   </>
                 )}
                 {entity === "salesmen" && (
                   <>
-                    <DetailLine label="Phone" value={valueText(record["phone"]) || "Not added"} />
+                    <DetailLine
+                      label="Phone"
+                      value={contactText(record["phone"], showContacts, "Not added")}
+                    />
                     <DetailLine
                       label="Availability"
                       value={record["is_active"] ? "Active" : "Inactive"}

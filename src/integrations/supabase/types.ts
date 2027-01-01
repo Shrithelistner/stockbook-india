@@ -110,6 +110,8 @@ export type Database = {
           financial_year_start: number
           gst_enabled: boolean
           gstin: string
+          item_categories: string[] | null
+          item_units: string[] | null
           owner_id: string
           phone: string
           state_id: string | null
@@ -123,6 +125,8 @@ export type Database = {
           financial_year_start?: number
           gst_enabled?: boolean
           gstin?: string
+          item_categories?: string[] | null
+          item_units?: string[] | null
           owner_id: string
           phone?: string
           state_id?: string | null
@@ -135,6 +139,8 @@ export type Database = {
           financial_year_start?: number
           gst_enabled?: boolean
           gstin?: string
+          item_categories?: string[] | null
+          item_units?: string[] | null
           owner_id?: string
           phone?: string
           state_id?: string | null
@@ -267,6 +273,7 @@ export type Database = {
       items: {
         Row: {
           category: string
+          colours: NonNullable<Json>
           created_at: string
           created_by: string
           deleted_at: string | null
@@ -286,6 +293,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           category?: string
+          colours?: NonNullable<Json>
           created_at?: string
           created_by?: string
           deleted_at?: string | null
@@ -304,6 +312,7 @@ export type Database = {
         }
         Update: {
           category?: string
+          colours?: NonNullable<Json>
           created_at?: string
           created_by?: string
           deleted_at?: string | null
@@ -452,6 +461,7 @@ export type Database = {
         Row: {
           allocated_extra: number
           base_amount: number
+          colours: NonNullable<Json>
           created_at: string
           created_by: string
           deleted_at: string | null
@@ -471,6 +481,7 @@ export type Database = {
         Insert: {
           allocated_extra: number
           base_amount: number
+          colours?: NonNullable<Json>
           created_at?: string
           created_by?: string
           deleted_at?: string | null
@@ -489,6 +500,7 @@ export type Database = {
         Update: {
           allocated_extra?: number
           base_amount?: number
+          colours?: NonNullable<Json>
           created_at?: string
           created_by?: string
           deleted_at?: string | null
@@ -878,6 +890,7 @@ export type Database = {
           bill_no: string | null
           bilty_no: string
           charge_type: string | null
+          colours: NonNullable<Json>
           created_at: string
           created_by: string
           customer_id: string | null
@@ -910,6 +923,7 @@ export type Database = {
           bill_no?: string | null
           bilty_no?: string
           charge_type?: string | null
+          colours?: NonNullable<Json>
           created_at?: string
           created_by?: string
           customer_id?: string | null
@@ -941,6 +955,7 @@ export type Database = {
           bill_no?: string | null
           bilty_no?: string
           charge_type?: string | null
+          colours?: NonNullable<Json>
           created_at?: string
           created_by?: string
           customer_id?: string | null
@@ -1177,6 +1192,16 @@ export type Database = {
         Args: { p_id: string; p_restore?: boolean }
         Returns: undefined
       }
+      stockbook_check_colours: {
+        Args: {
+          p_colours: Json
+          p_item: string
+          p_kept: Json
+          p_owner: string
+          p_quantity: number
+        }
+        Returns: Json
+      }
       stockbook_city_options: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -1184,6 +1209,13 @@ export type Database = {
           name: string
           state_id: string
           state_name: string
+        }[]
+      }
+      stockbook_colour_moves: {
+        Args: { p_item: string }
+        Returns: {
+          colour_id: string
+          moved: number
         }[]
       }
       stockbook_customer_balances: {
@@ -1267,6 +1299,13 @@ export type Database = {
       }
       stockbook_invoice_data: { Args: { p_entry: string }; Returns: Json }
       stockbook_is_owner: { Args: Record<PropertyKey, never>; Returns: boolean }
+      stockbook_item_colours: {
+        Args: { p_ids?: string[] }
+        Returns: {
+          colours: Json
+          id: string
+        }[]
+      }
       stockbook_item_stats: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -1339,6 +1378,10 @@ export type Database = {
         }
         Returns: string
       }
+      stockbook_read_item_colours: {
+        Args: { p_colours: Json; p_item: string }
+        Returns: Json
+      }
       stockbook_salesman_names: {
         Args: Record<PropertyKey, never>
         Returns: {
@@ -1353,6 +1396,14 @@ export type Database = {
       stockbook_save_purchase: {
         Args: { p_data: Json; p_id: string; p_lines: Json }
         Returns: string
+      }
+      stockbook_save_purchase_colours: {
+        Args: { p_data: Json; p_id: string; p_lines: Json }
+        Returns: string
+      }
+      stockbook_set_bill_lr: {
+        Args: { p_bilty: string; p_ids: string[] }
+        Returns: number
       }
       stockbook_staff_customers: {
         Args: { p_offset?: number; p_query?: string }

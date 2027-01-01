@@ -23,6 +23,7 @@ type CardProps = {
   own: boolean;
   canEdit: boolean;
   canDelete: boolean;
+  canEnterLr: boolean;
   busy: boolean;
   onEdit: () => void;
   onDelete: () => void;
@@ -166,7 +167,7 @@ function BillCard(props: CardProps) {
         <LrQuickAdd
           ids={group.rows.map((r) => r.id)}
           entryDate={first.entry_date}
-          canEdit={canEdit}
+          canEdit={props.canEnterLr}
         />
       )}
       <Actions {...props}>

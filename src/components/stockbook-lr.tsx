@@ -55,13 +55,9 @@ export function LrQuickAdd({
   const [lr, setLr] = useState("");
   const save = useMutation({
     mutationFn: async (bilty_no: string) => {
-      const r = await supabase
-        .from("trading_entries")
-        .update({ bilty_no })
-        .in("id", ids)
-        .select("id");
+      // Staff may fill this in on any sale, including ones entered by someone else.
+      const r = await supabase.rpc("stockbook_set_bill_lr", { p_ids: ids, p_bilty: bilty_no });
       if (r.error) throw r.error;
-      if (!r.data.length) throw new Error("Nothing was changed. You may not have permission.");
       return bilty_no;
     },
     onSuccess: async (bilty_no) => {
