@@ -747,9 +747,9 @@ export function EntriesPage({
             </div>
             {kind === "sales" && !editing && entryDate < indiaToday() && (
               <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:bg-amber-950 dark:text-amber-100">
-                Entering an old bill? Enter the <b>purchases</b> for that period first. A
-                sale&apos;s cost is fixed when you save it, using the stock bought up to its date
-                that is already in the app.
+                Entering an old bill? Enter the <b>purchases</b> for that period too. Profit uses
+                the average cost of stock bought up to the sale date, and updates when you add or
+                correct a purchase.
               </p>
             )}
             {(kind === "payments" || kind === "returns" || kind === "balance_adjustments") && (

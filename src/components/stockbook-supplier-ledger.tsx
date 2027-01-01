@@ -143,14 +143,14 @@ function SupplierLedger({ supplier }: { supplier: { id: string; name: string } }
           <Button
             size="sm"
             onClick={() =>
-              printStatement(
-                supplier.name,
-                company,
+              printStatement({
+                party: { name: supplier.name, phone },
+                company: { name: company },
                 period,
-                niceDate(from),
-                niceDate(to),
-                supplierStatementLabels,
-              )
+                fromLabel: niceDate(from),
+                toLabel: niceDate(to),
+                labels: supplierStatementLabels,
+              })
             }
           >
             <Printer className="size-3" /> Statement PDF
