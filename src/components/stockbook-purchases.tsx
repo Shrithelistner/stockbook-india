@@ -46,7 +46,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { SupplierLedgerSheet } from "@/components/stockbook-supplier-ledger";
 import type { Tables, Json } from "@/integrations/supabase/types";
-import { loadAccess } from "@/lib/stockbook-access";
+import { canListParties, loadAccess } from "@/lib/stockbook-access";
 import { useStockbookAuth } from "@/hooks/use-stockbook-auth";
 import { formatIndianNumber, formatRupees } from "@/lib/stockbook";
 import {
@@ -309,6 +309,7 @@ export function PurchasesPage({
   const [viewName, setViewName] = useState("");
   const stats = useQuery({
     queryKey: ["stockbook", "purchase-stats"],
+    enabled: owner,
     // Totals are added up here from purchase_summary, so they work without a database function.
     queryFn: async () => {
       const rows = await fetchAllRows<PurchaseTotalsRow>((from, to) =>
@@ -322,9 +323,10 @@ export function PurchasesPage({
       return summarisePurchases(rows, new Date().toISOString().slice(0, 10));
     },
   });
+  const showSuppliers = canListParties(owner, search.q);
   const suppliers = useQuery({
     queryKey: ["stockbook", "supplier-balances", search.q, search.page],
-    enabled: search.tab === "suppliers",
+    enabled: search.tab === "suppliers" && showSuppliers,
     queryFn: async () => {
       const r = await supabase.rpc("stockbook_supplier_balances", {
         p_query: search.q,
@@ -611,32 +613,35 @@ export function PurchasesPage({
           </Button>
         )}
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric
-          label="Invoice value"
-          value={formatRupees(num(stats.data?.invoice_total ?? 0))}
-          note="Active purchases · goods only"
-          icon={ReceiptText}
-        />
-        <Metric
-          label="Landed total"
-          value={formatRupees(num(stats.data?.landed_total ?? 0))}
-          note="Invoice + all extra charges"
-          icon={PackageCheck}
-        />
-        <Metric
-          label="Amount paid"
-          value={formatRupees(num(stats.data?.paid_total ?? 0))}
-          note="Payments linked to purchases"
-          icon={Wallet}
-        />
-        <Metric
-          label="Pending invoices"
-          value={formatRupees(num(stats.data?.pending_total ?? 0))}
-          note={`${stats.data?.overdue_count ?? 0} overdue invoices`}
-          icon={Clock3}
-        />
-      </div>
+      {/* Business totals are for the owner only. */}
+      {owner && (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Metric
+            label="Invoice value"
+            value={formatRupees(num(stats.data?.invoice_total ?? 0))}
+            note="Active purchases · goods only"
+            icon={ReceiptText}
+          />
+          <Metric
+            label="Landed total"
+            value={formatRupees(num(stats.data?.landed_total ?? 0))}
+            note="Invoice + all extra charges"
+            icon={PackageCheck}
+          />
+          <Metric
+            label="Amount paid"
+            value={formatRupees(num(stats.data?.paid_total ?? 0))}
+            note="Payments linked to purchases"
+            icon={Wallet}
+          />
+          <Metric
+            label="Pending invoices"
+            value={formatRupees(num(stats.data?.pending_total ?? 0))}
+            note={`${stats.data?.overdue_count ?? 0} overdue invoices`}
+            icon={Clock3}
+          />
+        </div>
+      )}
       {stats.isError && (
         <p role="alert" className="text-sm text-destructive">
           Purchase totals could not load.
@@ -745,6 +750,11 @@ export function PurchasesPage({
             Goods invoice value only. Freight, customs and extra charges do not increase supplier
             dues.
           </p>
+          {access.isSuccess && !showSuppliers && (
+            <p className="py-6 text-sm text-muted-foreground">
+              Type at least 2 letters of the supplier's name in the search box above.
+            </p>
+          )}
           {suppliers.isError && <p role="alert">Supplier balances could not load.</p>}
           {suppliers.isLoading && <p className="py-6">Loading supplier balances…</p>}
           {suppliers.data?.map((s) => (
