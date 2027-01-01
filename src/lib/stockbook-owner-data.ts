@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/stockbook-fetch-all";
 import type { AnalyticsEntry } from "@/lib/stockbook-analytics";
+import { saleUnitCosts } from "@/lib/stockbook-sale-cost";
 
 /**
  * Everything the owner-only Analytics and Sales Assist screens need, in one load.
@@ -20,16 +21,21 @@ export async function loadOwnerData() {
     purchaseLines,
     salesmen,
     company,
+    itemOpenings,
+    itemCosts,
+    lateCharges,
+    lateChargeSplits,
   ] = await Promise.all([
-    fetchAllRows<AnalyticsEntry & { rate: number; notes: string }>((from, to) =>
-      supabase
-        .from("trading_entries")
-        .select(
-          "id,kind,item_id,customer_id,supplier_id,quantity,rate,total_amount,payment_amount,direction,created_at,notes,entry_date,salesman_id,bill_no,with_gst,gst_rate,gst_amount,charge_type,is_opening",
-        )
-        .is("deleted_at", null)
-        .order("id")
-        .range(from, to),
+    fetchAllRows<AnalyticsEntry & { rate: number; landed_expense: number; notes: string }>(
+      (from, to) =>
+        supabase
+          .from("trading_entries")
+          .select(
+            "id,kind,item_id,customer_id,supplier_id,quantity,rate,landed_expense,total_amount,payment_amount,direction,created_at,notes,entry_date,salesman_id,bill_no,with_gst,gst_rate,gst_amount,charge_type,is_opening",
+          )
+          .is("deleted_at", null)
+          .order("id")
+          .range(from, to),
     ),
     fetchAllRows<{ entry_id: string; unit_cost: number }>((from, to) =>
       supabase
@@ -72,13 +78,14 @@ export async function loadOwnerData() {
       supabase
         .from("purchase_summary")
         .select(
-          "id,purchase_date,invoice_amount,extra_total,supplier_id,supplier_name,purchase_type",
+          "id,purchase_date,created_at,invoice_amount,extra_total,supplier_id,supplier_name,purchase_type",
         )
         .is("deleted_at", null)
         .order("id")
         .range(from, to),
     ),
     fetchAllRows<{
+      id: string;
       purchase_id: string;
       item_id: string;
       base_amount: number;
@@ -88,7 +95,7 @@ export async function loadOwnerData() {
     }>((from, to) =>
       supabase
         .from("purchase_lines")
-        .select("purchase_id,item_id,base_amount,allocated_extra,quantity,rate")
+        .select("id,purchase_id,item_id,base_amount,allocated_extra,quantity,rate")
         .is("deleted_at", null)
         .order("id")
         .range(from, to),
@@ -97,11 +104,44 @@ export async function loadOwnerData() {
       supabase.from("salesmen").select("id,name").order("id").range(from, to),
     ),
     supabase.from("company_settings").select("state_id").maybeSingle(),
+    // For the cost of each sale. Deleted items stay in, because their old sales still count.
+    fetchAllRows<{ id: string; opening_stock: number }>((from, to) =>
+      supabase.from("items").select("id,opening_stock").order("id").range(from, to),
+    ),
+    fetchAllRows<{ item_id: string; opening_cost: number }>((from, to) =>
+      supabase.from("item_costs").select("item_id,opening_cost").order("item_id").range(from, to),
+    ),
+    fetchAllRows<{ id: string; created_at: string }>((from, to) =>
+      supabase
+        .from("purchase_charge_additions")
+        .select("id,created_at")
+        .is("deleted_at", null)
+        .order("id")
+        .range(from, to),
+    ),
+    fetchAllRows<{ id: string; addition_id: string; line_id: string; amount: number }>((from, to) =>
+      supabase
+        .from("purchase_charge_splits")
+        .select("id,addition_id,line_id,amount")
+        .order("id")
+        .range(from, to),
+    ),
   ]);
   if (company.error) throw company.error;
   return {
     entries,
-    saleUnitCost: new Map(snapshots.map((s) => [s.entry_id, Number(s.unit_cost)])),
+    saleUnitCost: saleUnitCosts(
+      {
+        entries,
+        items: itemOpenings,
+        itemCosts,
+        purchases,
+        purchaseLines,
+        lateCharges,
+        lateChargeSplits,
+      },
+      new Map(snapshots.map((s) => [s.entry_id, Number(s.unit_cost)])),
+    ),
     customers: new Map(customers.map((c) => [c.id, c])),
     items: new Map(items.map((i) => [i.id, i])),
     cities: new Map(cities.map((c) => [c.id, c.name])),
