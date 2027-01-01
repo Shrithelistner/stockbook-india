@@ -48,6 +48,8 @@ import {
   isMoneyOnly,
   newBillNumber,
   readBillLines,
+  readPaymentDiscount,
+  roundPaise,
   salesmanKinds,
   type BillLine,
   type EntryKind,
@@ -99,7 +101,7 @@ export function EntriesPage({
   const [freight, setFreight] = useState("");
   const [other, setOther] = useState("");
   const [otherNote, setOtherNote] = useState("");
-  const [settle, setSettle] = useState(false);
+  const [discount, setDiscount] = useState("");
   const [lines, setLines] = useState<BillLine[]>([{ item: "", quantity: "1", rate: "" }]);
   const [customer, setCustomer] = useState("");
   const [supplier, setSupplier] = useState("");
@@ -174,6 +176,11 @@ export function EntriesPage({
       return customerActivity(all).get(customer)?.outstanding ?? 0;
     },
   });
+  const takesDiscount =
+    !editing && canDiscount && kind === "payments" && party === "customer" && direction === "in";
+  const balanceAfter = roundPaise(
+    (balance.data ?? 0) - Number(payment || 0) - (takesDiscount ? Number(discount || 0) : 0),
+  );
   async function invalidate() {
     await qc.invalidateQueries({ queryKey: ["stockbook"] });
   }
@@ -267,18 +274,20 @@ export function EntriesPage({
       if (freightAmount > 0) rowsToSave.push(charge("freight", freightAmount));
       if (otherAmount > 0)
         rowsToSave.push(charge("other", otherAmount, otherNote.trim().slice(0, 60)));
-      // "Clear the rest as discount": the payment plus a discount for what is left, saved together.
-      const leftover =
-        !editing && kind === "payments" && party === "customer" && direction === "in" && settle
-          ? Math.round(((balance.data ?? 0) - amount) * 100) / 100
-          : 0;
-      if (leftover > 0)
+      // A discount typed with the payment is its own entry, saved together with it.
+      let discountAmount = 0;
+      if (takesDiscount && discount.trim()) {
+        const read = readPaymentDiscount(discount, amount, balance.data);
+        if ("error" in read) throw new Error(read.error);
+        discountAmount = read.discount;
+      }
+      if (discountAmount > 0)
         rowsToSave.push({
           ...base,
           kind: "discounts",
           direction: "in",
-          payment_amount: leftover,
-          notes: notes ? `Settled with payment: ${notes}` : "Settled with payment",
+          payment_amount: discountAmount,
+          notes: notes ? `Discount with payment: ${notes}` : "Discount with payment",
         });
       // All lines of a bill go in one request, so they are saved together or not at all.
       const r = editing
@@ -292,13 +301,13 @@ export function EntriesPage({
             .insert(rowsToSave as never)
             .select("id");
       if (r.error) throw r.error;
-      return { count: read.lines.length, bill, leftover };
+      return { count: read.lines.length, bill, discountAmount };
     },
-    onSuccess: async ({ count, bill, leftover }) => {
+    onSuccess: async ({ count, bill, discountAmount }) => {
       setOpen(false);
       toast.success(
-        leftover > 0
-          ? `Payment saved and ${formatRupees(leftover)} recorded as discount. Balance cleared.`
+        discountAmount > 0
+          ? `Payment saved, with ${formatRupees(discountAmount)} discount.`
           : count > 1 || bill
             ? `Bill ${bill} saved.`
             : "Entry saved. Stock and balances updated.",
@@ -351,7 +360,7 @@ export function EntriesPage({
     setFreight("");
     setOther("");
     setOtherNote("");
-    setSettle(false);
+    setDiscount("");
     setLines([
       {
         item: row?.item_id ?? "",
@@ -372,6 +381,7 @@ export function EntriesPage({
   // Pre-fill the customer's usual salesman when none is chosen yet.
   async function chooseCustomer(id: string) {
     setCustomer(id);
+    setDiscount("");
     if (!id) return;
     // A new sale is a GST bill when the customer has a GSTIN; you can still switch it.
     if (!editing && (kind === "sales" || kind === "returns")) {
@@ -1119,31 +1129,44 @@ export function EntriesPage({
                 <p>
                   Balance due:{" "}
                   <span className="font-semibold">
-                    {balance.isLoading ? "…" : formatRupees(balance.data ?? 0)}
+                    {balance.isLoading
+                      ? "…"
+                      : balance.isError
+                        ? "—"
+                        : formatRupees(balance.data ?? 0)}
                   </span>
                 </p>
-                {!editing &&
-                  canDiscount &&
-                  (balance.data ?? 0) > Number(payment || 0) &&
-                  Number(payment || 0) > 0 && (
-                    <label className="flex items-start gap-3">
-                      <input
-                        type="checkbox"
-                        className="mt-1"
-                        checked={settle}
-                        onChange={(e) => setSettle(e.target.checked)}
-                      />
-                      <span>
-                        Clear the rest as discount: record{" "}
-                        <span className="font-semibold">
-                          {formatRupees(
-                            Math.round(((balance.data ?? 0) - Number(payment || 0)) * 100) / 100,
-                          )}
-                        </span>{" "}
-                        as discount allowed, so the balance becomes ₹0.
-                      </span>
-                    </label>
-                  )}
+                {balance.isError && (
+                  <p role="alert" className="text-destructive">
+                    The balance could not be loaded.
+                  </p>
+                )}
+                {!editing && canDiscount && (
+                  <div>
+                    <Label htmlFor="entry-discount">Discount given (₹, optional)</Label>
+                    <Input
+                      id="entry-discount"
+                      type="number"
+                      inputMode="decimal"
+                      min="0"
+                      step="0.01"
+                      value={discount}
+                      placeholder="0"
+                      onChange={(e) => setDiscount(e.target.value)}
+                      className="mt-2"
+                    />
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      If the customer paid short, type the amount you are letting go. It reduces
+                      your profit.
+                    </p>
+                  </div>
+                )}
+                {!editing && balance.data !== undefined && Number(payment) > 0 && (
+                  <p>
+                    {balanceAfter < 0 ? "Advance after this" : "Still due after this"}:{" "}
+                    <span className="font-semibold">{formatRupees(Math.abs(balanceAfter))}</span>
+                  </p>
+                )}
               </div>
             )}
             <div>

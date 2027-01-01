@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { fetchAllRows } from "@/lib/stockbook-fetch-all";
 import { SearchInput } from "@/components/search-input";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { RecordPicker } from "@/components/stockbook-record-picker";
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import {
   Plus,
@@ -144,85 +144,6 @@ function Metric({
     </div>
   );
 }
-function PurchasePicker({
-  type,
-  value,
-  onChange,
-  label,
-}: {
-  type: "item" | "supplier";
-  value: string;
-  onChange: (id: string) => void;
-  label: string;
-}) {
-  const [typed, setQ] = useState("");
-  const q = useDebouncedValue(typed);
-  const [offset, setOffset] = useState(0);
-  const result = useQuery({
-    queryKey: ["stockbook", "purchase-picker", type, q, offset],
-    queryFn: async () => {
-      const args = { p_query: q, p_offset: offset };
-      const r =
-        type === "item"
-          ? await supabase.rpc("stockbook_stock", args)
-          : await supabase.rpc("stockbook_supplier_names", args);
-      if (r.error) throw r.error;
-      return r.data;
-    },
-  });
-  return (
-    <div className="space-y-2">
-      <Label>{label}</Label>
-      <Input
-        aria-label={`Find ${label.toLowerCase()}`}
-        placeholder={`Search ${type} names…`}
-        value={typed}
-        onChange={(e) => {
-          setQ(e.target.value);
-          setOffset(0);
-        }}
-      />
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger aria-label={label}>
-          <SelectValue placeholder={`Choose ${type}`} />
-        </SelectTrigger>
-        <SelectContent>
-          {result.data?.map((i) => (
-            <SelectItem key={i.id} value={i.id}>
-              {i.name}
-              {"unit" in i ? ` · ${i.unit}` : ""}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      {result.isError && (
-        <p role="alert" className="text-xs text-destructive">
-          Options could not load.
-        </p>
-      )}
-      <div className="flex gap-2">
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={offset === 0}
-          onClick={() => setOffset(Math.max(0, offset - 25))}
-        >
-          Previous options
-        </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={(result.data?.length ?? 0) < 25}
-          onClick={() => setOffset(offset + (result.data?.length ?? 0))}
-        >
-          More options
-        </Button>
-      </div>
-    </div>
-  );
-}
 function Charges({
   type,
   values,
@@ -298,6 +219,8 @@ export function PurchasesPage({
   const [lines, setLines] = useState<PurchaseLineInput[]>([
     { item_id: "", quantity: 1, rate: 0, manual_extra: 0 },
   ]);
+  // Names already saved on the purchase being edited, including items no longer active.
+  const [itemNames, setItemNames] = useState<Record<string, string>>({});
   const [lateCharges, setLateCharges] = useState<Record<string, number>>({});
   const [lateMethod, setLateMethod] = useState<AllocationMethod>("value");
   const [manual, setManual] = useState<Record<string, number>>({});
@@ -566,6 +489,7 @@ export function PurchasesPage({
     if (active.charges && typeof active.charges === "object" && !Array.isArray(active.charges))
       for (const [k, v] of Object.entries(active.charges)) values[k] = Number(v);
     setCharges(values);
+    setItemNames(Object.fromEntries(detail.data.lines.map((l) => [l.item_id, l.item_name])));
     setLines(
       detail.data.lines.map((l) => ({
         item_id: l.item_id,
@@ -942,11 +866,11 @@ export function PurchasesPage({
                 />
               </Field>
             </div>
-            <PurchasePicker
+            <RecordPicker
               type="supplier"
               value={supplier}
+              selectedLabel={supplier === editing?.supplier_id ? editing.supplier_name : undefined}
               onChange={setSupplier}
-              label="Supplier"
             />
             <Choice
               label="Purchase type"
@@ -1009,9 +933,10 @@ export function PurchasesPage({
                         <X className="size-4" />
                       </Button>
                     </div>
-                    <PurchasePicker
+                    <RecordPicker
                       type="item"
                       value={l.item_id}
+                      selectedLabel={itemNames[l.item_id]}
                       onChange={(v) => updateLine(n, "item_id", v)}
                       label={`Item ${n + 1}`}
                     />

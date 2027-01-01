@@ -1,3 +1,5 @@
+import { formatRupees } from "@/lib/stockbook";
+
 export const entryKinds = [
   "sales",
   "purchases",
@@ -127,4 +129,22 @@ export function readBillLines(lines: ReadonlyArray<BillLine>) {
 /** Removes characters that would break a PostgREST or() filter. */
 export function cleanSearch(q: string) {
   return q.replace(/[%,()*\\]/g, " ").trim();
+}
+
+export const roundPaise = (value: number) => Math.round(value * 100) / 100;
+
+/** Checks the discount typed with a customer's payment. It can never be more than what is left to pay. */
+export function readPaymentDiscount(typed: string, payment: number, due: number | undefined) {
+  const discount = roundPaise(Number(typed));
+  if (!Number.isFinite(discount) || discount < 0)
+    return { error: "Enter the discount as an amount, 0 or more." };
+  if (discount === 0) return { discount };
+  if (due === undefined)
+    return { error: "The customer's balance has not loaded yet. Please try again." };
+  const left = Math.max(0, roundPaise(due - payment));
+  if (discount > left)
+    return {
+      error: `The discount is more than what is left to pay (${formatRupees(left)}).`,
+    };
+  return { discount };
 }

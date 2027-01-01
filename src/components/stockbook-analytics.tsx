@@ -12,6 +12,7 @@ import {
 } from "recharts";
 import { Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SearchSelect } from "@/components/search-select";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -56,13 +57,29 @@ function FilterSelect({
   onChange,
   options,
   allLabel = "All",
+  searchable = false,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   options: ReadonlyArray<{ value: string; label: string }>;
   allLabel?: string;
+  /** Long lists of names get a box to type in. */
+  searchable?: boolean;
 }) {
+  if (searchable)
+    return (
+      <div className="min-w-0 space-y-1">
+        <Label className="text-xs">{label}</Label>
+        <SearchSelect
+          label={label}
+          value={value}
+          onChange={onChange}
+          options={[{ value: ALL, label: allLabel }, ...options]}
+          className="h-9 px-3 text-xs"
+        />
+      </div>
+    );
   return (
     <div className="space-y-1">
       <Label className="text-xs">{label}</Label>
@@ -401,6 +418,7 @@ export function AnalyticsPage() {
             value={filters[k]}
             onChange={(v) => setFilter(k, v)}
             options={options[k]}
+            searchable
           />
         ))}
       </div>
