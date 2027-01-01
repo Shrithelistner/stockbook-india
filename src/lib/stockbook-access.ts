@@ -12,6 +12,13 @@ export const staffPermissions = [
   "delete_own",
 ] as const;
 export type StaffPermission = (typeof staffPermissions)[number];
+/**
+ * Staff look up one customer or supplier at a time. They never get the whole list, because that
+ * shows how many customers and suppliers the business has. The owner can always browse everything.
+ */
+export function canListParties(owner: boolean, query: string) {
+  return owner || query.trim().length >= 2;
+}
 export async function loadAccess() {
   const {
     data: { user },

@@ -106,6 +106,130 @@ export function customerStatement(
   });
 }
 
+/** ₹1,250 or ₹1,250.50: paise only when there are any, and no minus sign. */
+export const statementRupees = (n: number) =>
+  `₹${Math.abs(n).toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
+
+/**
+ * Lines of one bill are saved together. If the bill number was later changed on the sale only, its
+ * hamali, freight and other charges still carry the old number. This gives them the sale's number,
+ * as long as just one bill was saved for that customer at that moment.
+ */
+export function joinChargesToBills<E extends AnalyticsEntry>(entries: ReadonlyArray<E>): E[] {
+  const billKey = (e: AnalyticsEntry) => `${e.customer_id}|${e.bill_no}`;
+  const savedAt = (e: AnalyticsEntry) => `${e.customer_id}|${entryDay(e)}|${e.created_at}`;
+  const sales = entries.filter((e) => e.kind === "sales");
+  const withGoods = new Set(sales.map(billKey));
+  const savedThen = new Map<string, Set<string | null>>();
+  for (const e of sales) {
+    const bills = savedThen.get(savedAt(e)) ?? new Set<string | null>();
+    savedThen.set(savedAt(e), bills.add(e.bill_no ?? null));
+  }
+  return entries.map((e) => {
+    if (e.kind !== "sale_charges" || withGoods.has(billKey(e))) return e;
+    const [bill, ...others] = savedThen.get(savedAt(e)) ?? [];
+    return bill && !others.length ? { ...e, bill_no: bill } : e;
+  });
+}
+
+/** One row of the statement sent to a customer. A bill is one row, with what it is made of in `details`. */
+export type BillWiseLine = StatementLine & { details: { label: string; amount: number }[] };
+
+/**
+ * The customer statement with one row per bill: its items, hamali, freight, other charges and GST
+ * are listed inside the row, and the row's amount is the whole bill.
+ * Ends on the same balance as customerStatement, for any date.
+ */
+export function billWiseStatement(
+  entries: ReadonlyArray<AnalyticsEntry & { rate: number }>,
+  customerId: string,
+  itemInfo: (id: string | null) => { name: string; unit: string },
+): BillWiseLine[] {
+  const onBill = (e: AnalyticsEntry) => e.kind === "sales" || e.kind === "sale_charges";
+  const groups = new Map<string, (AnalyticsEntry & { rate: number })[]>();
+  for (const e of joinChargesToBills(entries.filter((x) => x.customer_id === customerId))) {
+    const key = onBill(e) && e.bill_no ? `bill:${entryDay(e)}:${e.bill_no}` : `entry:${e.id}`;
+    groups.set(key, [...(groups.get(key) ?? []), e]);
+  }
+
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const rows = [...groups.values()].flatMap((group) => {
+    const list = [...group].sort(
+      (a, b) =>
+        lineOrder(a) - lineOrder(b) ||
+        a.created_at.localeCompare(b.created_at) ||
+        a.id.localeCompare(b.id),
+    );
+    const first = list[0]!;
+    // Wording and amounts of single entries come from the line-by-line statement.
+    const lines = customerStatement(list, customerId, (id) => itemInfo(id).name);
+    if (!lines.length) return [];
+    const row = {
+      date: entryDay(first),
+      at: list.reduce((m, e) => (e.created_at < m ? e.created_at : m), first.created_at),
+      order: lineOrder(first),
+      id: first.id,
+      debit: r2(lines.reduce((s, l) => s + l.debit, 0)),
+      credit: r2(lines.reduce((s, l) => s + l.credit, 0)),
+      description: lines[0]!.description,
+      details: [] as BillWiseLine["details"],
+    };
+    if (first.kind === "write_offs") row.description = "Balance adjustment";
+    if (!onBill(first) && first.kind !== "returns") return [row];
+
+    const goods = first.kind === "returns" ? "Goods returned" : "Sale";
+    const billNo = list.find((e) => e.kind === "sales")?.bill_no ?? first.bill_no;
+    row.description =
+      first.kind === "returns"
+        ? `${goods}${billNo ? ` (bill ${billNo})` : ""}`
+        : billNo
+          ? `Bill ${billNo}`
+          : first.kind === "sales"
+            ? goods
+            : "Charges";
+    row.details = list.map((e) => {
+      if (e.kind === "sale_charges")
+        return {
+          label:
+            e.charge_type === "hamali"
+              ? "Hamali"
+              : e.charge_type === "freight"
+                ? "Freight"
+                : e.notes
+                  ? `Other charges: ${e.notes}`
+                  : "Other charges",
+          amount: Number(e.payment_amount),
+        };
+      const item = itemInfo(e.item_id);
+      return {
+        label: `${item.name}, ${formatIndianNumber(Number(e.quantity))}${item.unit ? ` ${item.unit}` : ""} × ${statementRupees(Number(e.rate))}`,
+        amount: Number(e.total_amount ?? 0),
+      };
+    });
+    const taxed = list.filter((e) => Number(e.gst_amount ?? 0));
+    if (taxed.length) {
+      const rates = [...new Set(taxed.map((e) => Number(e.gst_rate ?? 0)))];
+      row.details.push({
+        label: rates.length === 1 ? `GST ${formatIndianNumber(rates[0]!)}%` : "GST",
+        amount: r2(taxed.reduce((s, e) => s + Number(e.gst_amount ?? 0), 0)),
+      });
+    }
+    return [row];
+  });
+  rows.sort(
+    (a, b) =>
+      a.date.localeCompare(b.date) ||
+      a.at.localeCompare(b.at) ||
+      a.order - b.order ||
+      a.id.localeCompare(b.id),
+  );
+  let balance = 0;
+  return rows.map(({ date, description, debit, credit, details }) => {
+    balance = r2(balance + debit - credit);
+    return { date, description, debit, credit, balance, details };
+  });
+}
+
 /** Indian mobile number for a wa.me link: digits only, with 91 in front of a 10-digit number. */
 export function whatsappNumber(phone: string) {
   const digits = phone.replace(/\D/g, "").replace(/^0+/, "");
@@ -129,7 +253,11 @@ export function whatsappLink(phone: string, message: string) {
  * Statement for a date range: balance brought forward, the lines in the range, and totals.
  * Dates are YYYY-MM-DD and both ends are included.
  */
-export function statementForPeriod(lines: ReadonlyArray<StatementLine>, from: string, to: string) {
+export function statementForPeriod<L extends StatementLine>(
+  lines: ReadonlyArray<L>,
+  from: string,
+  to: string,
+) {
   const before = lines.filter((l) => l.date < from);
   const inRange = lines.filter((l) => l.date >= from && l.date <= to);
   const opening = before.at(-1)?.balance ?? 0;

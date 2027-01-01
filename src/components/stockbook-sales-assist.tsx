@@ -26,11 +26,15 @@ import {
   type OfferRow,
 } from "@/lib/stockbook-insights";
 import { ownerDataQuery } from "@/lib/stockbook-owner-data";
-import { customerStatementLabels, printStatement } from "@/lib/stockbook-statement-print";
+import {
+  customerStatementLabels,
+  printStatement,
+  type StatementParty,
+} from "@/lib/stockbook-statement-print";
 import { supabase } from "@/integrations/supabase/client";
 import { useStockbookAuth } from "@/hooks/use-stockbook-auth";
 import { formatIndianNumber, formatRupees } from "@/lib/stockbook";
-import { financialYear, istDate, periodOf } from "@/lib/stockbook-analytics";
+import { entryDay, financialYear, istDate, periodOf } from "@/lib/stockbook-analytics";
 import { loadPreferences, updatePreferences } from "@/lib/stockbook-preferences";
 import {
   asSalesAssistSettings,
@@ -42,9 +46,11 @@ import {
 } from "@/lib/stockbook-sales-assist";
 import {
   balanceMessage,
+  billWiseStatement,
   periodMessage,
   statementForPeriod,
   customerStatement,
+  joinChargesToBills,
   whatsappLink,
   whatsappNumber,
 } from "@/lib/stockbook-statement";
@@ -64,11 +70,20 @@ export function SalesAssistPage() {
     queryFn: () => loadPreferences(user?.id ?? ""),
   });
   const company = useQuery({
-    queryKey: ["stockbook", "company-name"],
+    queryKey: ["stockbook", "company-letterhead"],
     queryFn: async () => {
-      const r = await supabase.from("company_settings").select("company_name").maybeSingle();
+      const r = await supabase
+        .from("company_settings")
+        .select("company_name,address,phone,email,gstin")
+        .maybeSingle();
       if (r.error) throw r.error;
-      return r.data?.company_name ?? "";
+      return {
+        name: r.data?.company_name ?? "",
+        address: r.data?.address ?? "",
+        phone: r.data?.phone ?? "",
+        email: r.data?.email ?? "",
+        gstin: r.data?.gstin ?? "",
+      };
     },
   });
   const settings = asSalesAssistSettings(prefs.data?.["sales_assist"]);
@@ -388,7 +403,7 @@ export function SalesAssistPage() {
             items={items}
             entries={data.entries}
             customers={data.customers}
-            companyName={company.data ?? ""}
+            companyName={company.data?.name ?? ""}
             visible={(id) => matches.some((m) => m.customer.id === id)}
           />
         </TabsContent>
@@ -462,7 +477,12 @@ export function SalesAssistPage() {
               key={chosen.customer.id}
               row={chosen}
               settings={settings}
-              companyName={company.data ?? ""}
+              company={company.data ?? { name: "" }}
+              entries={data.entries}
+              itemInfo={(itemId) => ({
+                name: (itemId && data.items.get(itemId)?.name) || "Item",
+                unit: (itemId && data.items.get(itemId)?.unit) || "",
+              })}
               statement={customerStatement(data.entries, chosen.customer.id, (id) =>
                 id ? (data.items.get(id)?.name ?? "Item") : "Item",
               )}
@@ -527,7 +547,9 @@ type Row = {
 function CustomerPanel({
   row,
   settings,
-  companyName,
+  company,
+  entries,
+  itemInfo,
   statement,
   offers,
   saving,
@@ -535,13 +557,16 @@ function CustomerPanel({
 }: {
   row: Row;
   settings: SalesAssistSettings;
-  companyName: string;
+  company: StatementParty;
+  entries: Parameters<typeof billWiseStatement>[0];
+  itemInfo: Parameters<typeof billWiseStatement>[2];
   statement: ReturnType<typeof customerStatement>;
   offers: ReadonlyArray<OfferRow & { name: string; unit: string }>;
   saving: boolean;
   onSave: (change: (s: SalesAssistSettings) => SalesAssistSettings) => void;
 }) {
   const id = row.customer.id;
+  const companyName = company.name;
   const alert = settings.customers[id] ?? {};
   const notes = settings.feedback[id] ?? [];
   const [days, setDays] = useState(alert.days ? String(alert.days) : "");
@@ -674,14 +699,22 @@ function CustomerPanel({
           <Button
             size="sm"
             onClick={() =>
-              printStatement(
-                row.customer.name,
-                companyName,
-                period,
-                niceDate(from),
-                niceDate(to),
-                customerStatementLabels,
-              )
+              printStatement({
+                party: { name: row.customer.name, city: row.city, phone: row.customer.phone },
+                company,
+                // One row per bill, and the bills still unpaid on the last day of the period.
+                period: statementForPeriod(billWiseStatement(entries, id, itemInfo), from, to),
+                openBills: customerBills(
+                  joinChargesToBills(entries.filter((e) => entryDay(e) <= to)),
+                  id,
+                  row.customer.credit_days,
+                  to,
+                ),
+                showDueDates: row.customer.credit_days > 0,
+                fromLabel: niceDate(from),
+                toLabel: niceDate(to),
+                labels: customerStatementLabels,
+              })
             }
           >
             <Printer className="size-3" /> Statement PDF
