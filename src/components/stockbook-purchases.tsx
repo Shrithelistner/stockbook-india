@@ -1307,7 +1307,8 @@ export function PurchasesPage({
                     Invoice landed cost above is the full purchase cost per original unit. Current
                     item average cost also includes opening stock and other purchases. Later charges
                     increase positive remaining-stock value; when stock is zero, charges are
-                    recorded but not capitalized. Past sale cost snapshots stay unchanged.
+                    recorded but not capitalized. Correcting a rate here also corrects the profit on
+                    goods already sold.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {!active.deleted_at && canChange(active, "edit_own") && (
@@ -1398,7 +1399,7 @@ export function PurchasesPage({
                   </p>
                   <p className="text-xs text-muted-foreground">
                     The full allocated bill increases the value of positive remaining stock now;
-                    earlier sales keep their recorded cost. Supplier dues are unchanged.
+                    earlier sales keep their cost. Supplier dues are unchanged.
                   </p>
                   <div className="flex gap-3">
                     <Button type="button" variant="outline" onClick={() => setMode("details")}>

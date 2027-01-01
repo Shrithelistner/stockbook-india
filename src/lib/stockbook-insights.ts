@@ -136,7 +136,7 @@ export type MarginRow = {
 };
 
 /**
- * Margin per item over recent sales (from `from`): average selling rate against the cost saved on
+ * Margin per item over recent sales (from `from`): average selling rate against the cost of
  * each sale, and against today's cost. Lowest margin first.
  */
 export function itemMargins(
