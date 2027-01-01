@@ -8,6 +8,8 @@ export type PinRecord = { salt: string; hash: string; iterations: number };
 
 const ITERATIONS = 150_000;
 const UNLOCK_KEY = "stockbook-owner-unlocked-until";
+/** Sent on window whenever the PIN is unlocked or locked, so open screens update. */
+export const UNLOCK_EVENT = "stockbook-owner-unlock";
 export const LOCK_AFTER_MS = 5 * 60 * 1000;
 
 const toHex = (bytes: ArrayBuffer | Uint8Array) =>
@@ -61,6 +63,7 @@ export function isUnlocked(now = Date.now()) {
 export function extendUnlock(now = Date.now()) {
   try {
     sessionStorage.setItem(UNLOCK_KEY, String(now + LOCK_AFTER_MS));
+    window.dispatchEvent(new Event(UNLOCK_EVENT));
   } catch {
     /* storage unavailable: stays locked */
   }
@@ -68,6 +71,7 @@ export function extendUnlock(now = Date.now()) {
 export function lockNow() {
   try {
     sessionStorage.removeItem(UNLOCK_KEY);
+    window.dispatchEvent(new Event(UNLOCK_EVENT));
   } catch {
     /* nothing to clear */
   }

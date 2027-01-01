@@ -141,7 +141,7 @@ export function OwnerLock({ title, children }: { title: string; children: ReactN
       </div>
       <p className="text-sm text-muted-foreground">
         {creating
-          ? "Set an owner PIN (4 to 6 digits). Analytics and Sales Assist ask for it, and lock again after 5 minutes without use."
+          ? "Set an owner PIN (4 to 6 digits). Analytics, Sales Assist and customer and supplier contact details ask for it, and lock again after 5 minutes without use."
           : "Enter your owner PIN."}
       </p>
       <div className="space-y-2">
