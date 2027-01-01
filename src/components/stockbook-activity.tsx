@@ -307,6 +307,7 @@ function ActivityRow({
           ? "state"
           : entry.entity_type.slice(0, -1);
   const created = entry.action === "create";
+  const deleted = values["deleted_forever"] === true;
   return (
     <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-4 sm:px-6">
       <span
@@ -316,12 +317,18 @@ function ActivityRow({
       </span>
       <div className="min-w-0">
         <p className="truncate text-xs">
-          <span className="font-semibold">{created ? "Added" : "Updated"}</span>{" "}
+          <span className="font-semibold">
+            {created ? "Added" : deleted ? "Deleted" : "Updated"}
+          </span>{" "}
           <span className="text-muted-foreground">{entityTitle}</span>{" "}
           <span className="font-medium">{name}</span>
         </p>
         <p className="mt-1 truncate text-[10px] text-muted-foreground">
-          {created ? "New record added to your workspace" : "Record details changed"}
+          {created
+            ? "New record added to your workspace"
+            : deleted
+              ? "Removed for good"
+              : "Record details changed"}
         </p>
       </div>
       <time className="shrink-0 text-right text-[9px] leading-relaxed text-muted-foreground sm:text-[10px]">

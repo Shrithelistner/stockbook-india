@@ -91,6 +91,7 @@ import {
   ENTITY_LABELS,
 } from "@/lib/stockbook";
 import { ItemColourEditor, ItemColourStock } from "@/components/stockbook-colours";
+import { DeleteItem } from "@/components/stockbook-delete-item";
 import { ItemOptionField } from "@/components/stockbook-item-options";
 import {
   coloursToSave,
@@ -1379,6 +1380,16 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
                     >
                       <Eye className="size-3.5" /> Full details
                     </Button>
+                    {entity === "items" && (
+                      <DeleteItem
+                        item={selected}
+                        onArchive={() => archiveRecord.mutate(selected)}
+                        onDeleted={() => {
+                          setDrawerOpen(false);
+                          setSelected(null);
+                        }}
+                      />
+                    )}
                     <Button
                       onClick={() => restoreRecord.mutate(selected)}
                       disabled={restoreRecord.isPending}
@@ -1403,6 +1414,16 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
                     >
                       <Archive className="size-3.5" /> Archive
                     </Button>
+                    {entity === "items" && (
+                      <DeleteItem
+                        item={selected}
+                        onArchive={() => archiveRecord.mutate(selected)}
+                        onDeleted={() => {
+                          setDrawerOpen(false);
+                          setSelected(null);
+                        }}
+                      />
+                    )}
                   </>
                 )}
               </SheetFooter>
