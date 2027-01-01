@@ -10,10 +10,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { SearchInput } from "@/components/search-input";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Plus, Pencil, Archive, Printer, ReceiptText, Trash2 } from "lucide-react";
+import { Plus, ReceiptText, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -36,7 +35,6 @@ import { useStockbookAuth } from "@/hooks/use-stockbook-auth";
 import { loadAccess } from "@/lib/stockbook-access";
 import {
   canChangeEntry,
-  cleanSearch,
   entryAmount,
   entryKindLabels,
   addableKinds,
@@ -54,29 +52,50 @@ import {
   type BillLine,
   type EntryKind,
 } from "@/lib/stockbook-entries";
-import { periodOf } from "@/lib/stockbook-analytics";
 import { fetchAllRows } from "@/lib/stockbook-fetch-all";
 import { customerActivity } from "@/lib/stockbook-sales-assist";
-import { printInvoice } from "@/lib/stockbook-invoice-print";
 import { billGstPreview } from "@/lib/stockbook-invoice";
 import { formatRupees, formatIndianNumber } from "@/lib/stockbook";
-import type { Tables } from "@/integrations/supabase/types";
+import { EntryCard } from "@/components/stockbook-entry-card";
+import { EntryFilters } from "@/components/stockbook-entry-filters";
+import { LrReminder } from "@/components/stockbook-lr";
+import {
+  bestBillNo,
+  billCharges,
+  billSummary,
+  type Entry,
+  type EntryGroup,
+} from "@/lib/stockbook-entry-bills";
+import {
+  entryNames,
+  kindLabel,
+  loadEntryPage,
+  saveBill,
+  setDeleted,
+  type EntrySearch,
+  type EntryWithNames,
+} from "@/lib/stockbook-entry-data";
 
-type Entry = Tables<"trading_entries">;
-type EntryNames = {
-  item_name: string | null;
-  item_unit: string | null;
-  customer_name: string | null;
-  supplier_name: string | null;
-  salesman_name: string | null;
-};
-type EntryWithNames = Entry & { names?: EntryNames | undefined };
-function entryNames(row: EntryWithNames) {
-  const party = row.names?.customer_name ?? row.names?.supplier_name;
-  return [row.names?.item_name, party].filter(Boolean).join(" · ");
+let lineCount = 0;
+const newLine = (): BillLine => ({
+  key: `new-${++lineCount}`,
+  item: "",
+  quantity: "1",
+  rate: "",
+});
+/** One line for the delete question, e.g. "Payment · Ramesh · ₹500." */
+function describe(group: EntryGroup<EntryWithNames>) {
+  const row = group.rows[0]!;
+  const bill = group.isBill ? billSummary(group.rows) : null;
+  return `${[
+    bill?.goods.length ? "Sale" : kindLabel(row.kind),
+    bill && bestBillNo(bill.billNos),
+    bill ? row.names?.customer_name : entryNames(row),
+    formatRupees(bill ? bill.total : entryAmount(row)),
+  ]
+    .filter(Boolean)
+    .join(" · ")}.`;
 }
-const dateLabel = (date: string) => periodOf(date, "day").label;
-type EntrySearch = { q: string; kind: string; status: string; sort: string; page: number };
 export function EntriesPage({
   search,
   onSearchChange,
@@ -90,6 +109,10 @@ export function EntriesPage({
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<EntryWithNames | null>(null);
   const editingNames = editing?.names;
+  // Every row of the sales bill being edited (empty for other entries and new ones).
+  const [billRows, setBillRows] = useState<EntryWithNames[]>([]);
+  const savedLine = (line: BillLine) =>
+    line.id ? (billRows.find((r) => r.id === line.id) ?? editing ?? undefined) : undefined;
   const [kind, setKind] = useState<EntryKind>("sales");
   const [entryDate, setEntryDate] = useState(indiaToday());
   const [salesman, setSalesman] = useState("");
@@ -102,7 +125,7 @@ export function EntriesPage({
   const [other, setOther] = useState("");
   const [otherNote, setOtherNote] = useState("");
   const [discount, setDiscount] = useState("");
-  const [lines, setLines] = useState<BillLine[]>([{ item: "", quantity: "1", rate: "" }]);
+  const [lines, setLines] = useState<BillLine[]>([newLine()]);
   const [customer, setCustomer] = useState("");
   const [supplier, setSupplier] = useState("");
   const [party, setParty] = useState("customer");
@@ -125,28 +148,7 @@ export function EntriesPage({
   const rows = useQuery({
     queryKey: ["stockbook", "entries", search],
     enabled: access.isSuccess,
-    queryFn: async () => {
-      let r = supabase.from("trading_entries").select("*", { count: "exact" });
-      r = search.status === "archived" ? r.not("deleted_at", "is", null) : r.is("deleted_at", null);
-      if (entryKinds.includes(search.kind as EntryKind)) r = r.eq("kind", search.kind);
-      const q = cleanSearch(search.q);
-      if (q) r = r.or(`notes.ilike.%${q}%,bill_no.ilike.%${q}%`);
-      const ascending = search.sort === "oldest";
-      const result = await r
-        .order("entry_date", { ascending })
-        .order("created_at", { ascending })
-        .order("id")
-        .range(Math.max(0, search.page - 1) * 25, Math.max(0, search.page - 1) * 25 + 24);
-      if (result.error) throw result.error;
-      // Names come from a database function that staff may use too (no phone or other details).
-      const ids = result.data.map((row) => row.id);
-      const names = ids.length ? await supabase.rpc("stockbook_entry_names", { p_ids: ids }) : null;
-      const byId = new Map((names?.data ?? []).map((n) => [n.id, n]));
-      return {
-        rows: result.data.map((row): EntryWithNames => ({ ...row, names: byId.get(row.id) })),
-        count: result.count ?? 0,
-      };
-    },
+    queryFn: () => loadEntryPage(search, owner),
   });
   const salesmen = useQuery({
     queryKey: ["stockbook", "salesman-names"],
@@ -217,17 +219,44 @@ export function EntriesPage({
         salesmanKinds.includes(kind) && (kind !== "returns" || party === "customer");
       const takesGst =
         kind === "sales" || kind === "sale_charges" || (kind === "returns" && party === "customer");
-      const hamaliAmount = kind === "sales" && !editing ? Number(hamali || 0) : 0;
-      const freightAmount = kind === "sales" && !editing ? Number(freight || 0) : 0;
-      const otherAmount = kind === "sales" && !editing ? Number(other || 0) : 0;
+      const hamaliAmount = kind === "sales" ? Number(hamali || 0) : 0;
+      const freightAmount = kind === "sales" ? Number(freight || 0) : 0;
+      const otherAmount = kind === "sales" ? Number(other || 0) : 0;
       if (hamaliAmount < 0 || freightAmount < 0 || otherAmount < 0)
         throw new Error("Hamali, freight and other charges cannot be negative.");
       const hasCharges = hamaliAmount > 0 || freightAmount > 0 || otherAmount > 0;
       const bill =
         billNo.trim() ||
-        (!editing && kind === "sales" && (read.lines.length > 1 || hasCharges)
-          ? newBillNumber(entryDate)
-          : "");
+        (kind === "sales" && (read.lines.length > 1 || hasCharges) ? newBillNumber(entryDate) : "");
+      if (editing && kind === "sales") {
+        const { linkedFailed } = await saveBill(
+          billRows,
+          {
+            entryDate,
+            customer: customerId ?? "",
+            salesman,
+            bill,
+            withGst,
+            transport: transport.trim(),
+            bilty: bilty.trim(),
+            notes,
+            notesBefore: editing.notes,
+            lines: read.lines.map((l, n) => ({
+              ...l,
+              item_id: l.item_id ?? "",
+              id: lines[n]?.id,
+            })),
+            hamali: hamaliAmount,
+            freight: freightAmount,
+            other: otherAmount,
+            otherNote: otherNote.trim().slice(0, 60),
+          },
+          billRows.every((row) => mayChange(row, "delete_own")),
+        );
+        if (linkedFailed)
+          toast.warning("A return or discount for this bill still has the old bill no.");
+        return { count: read.lines.length, bill, discountAmount: 0 };
+      }
       const transportFields =
         kind === "sales" || kind === "sale_charges"
           ? { transport_name: transport.trim(), bilty_no: bilty.trim() }
@@ -318,57 +347,106 @@ export function EntriesPage({
   });
   // Delete hides the entry and reverses its stock and balance effect; it can be restored later.
   const archive = useMutation({
-    mutationFn: async ({ row, wholeBill }: { row: Entry; wholeBill: boolean }) => {
-      const restoring = Boolean(row.deleted_at);
-      const stamp = restoring ? null : new Date().toISOString();
-      let q = supabase.from("trading_entries").update({ deleted_at: stamp });
-      if (wholeBill && row.bill_no) {
-        // A whole bill: its goods and its hamali / freight, for the same customer.
-        q = q.eq("bill_no", row.bill_no).in("kind", ["sales", "sale_charges"]);
-        if (row.customer_id) q = q.eq("customer_id", row.customer_id);
-        q = restoring ? q.not("deleted_at", "is", null) : q.is("deleted_at", null);
-      } else {
-        q = q.eq("id", row.id);
-      }
-      const r = await q.select("id");
+    mutationFn: async ({ ids, restoring }: { ids: string[]; restoring: boolean }) => {
+      const r = await setDeleted(ids, restoring ? null : new Date().toISOString());
       if (r.error) throw r.error;
       if (!r.data.length) throw new Error("Nothing was changed. You may not have permission.");
-      return { restoring, count: r.data.length };
+      return restoring;
     },
-    onSuccess: async ({ restoring, count }) => {
+    onSuccess: async (restoring) => {
       setConfirm(null);
       toast.success(
         restoring
-          ? `${count > 1 ? `${count} entries` : "Entry"} restored.`
-          : `${count > 1 ? `${count} entries` : "Entry"} deleted. Stock and balances updated. You can restore from "Deleted entries".`,
+          ? "Entry restored."
+          : 'Entry deleted. Stock and balances updated. You can restore it from "Deleted entries".',
       );
       await invalidate();
     },
     onError: (e) => toast.error(e.message),
   });
-  const [confirm, setConfirm] = useState<EntryWithNames | null>(null);
-  function show(row: EntryWithNames | null) {
+  const fixBillNo = useMutation({
+    mutationFn: async ({ ids, billNo }: { ids: string[]; billNo: string }) => {
+      const r = await supabase.from("trading_entries").update({ bill_no: billNo }).in("id", ids);
+      if (r.error) throw r.error;
+      return billNo;
+    },
+    onSuccess: async (billNo) => {
+      toast.success(`The whole bill is now number ${billNo}.`);
+      await invalidate();
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const [confirm, setConfirm] = useState<EntryGroup<EntryWithNames> | null>(null);
+  // A payment that cleared the balance has a discount saved with it; offer to delete both.
+  const confirmPayment = confirm?.rows[0]?.kind === "payments" ? confirm.rows[0] : null;
+  const discountWithPayment = useQuery({
+    queryKey: ["stockbook", "payment-discount", confirmPayment?.id],
+    enabled: Boolean(confirmPayment?.customer_id),
+    queryFn: async () => {
+      const r = await supabase
+        .from("trading_entries")
+        .select("*")
+        .eq("kind", "discounts")
+        .eq("created_at", confirmPayment?.created_at ?? "")
+        .eq("customer_id", confirmPayment?.customer_id ?? "")
+        .is("deleted_at", null);
+      if (r.error) throw r.error;
+      return r.data.find((row) => mayChange(row, "delete_own")) ?? null;
+    },
+  });
+  const settledDiscount = confirmPayment ? discountWithPayment.data : null;
+  function deleteGroup(withDiscount: boolean) {
+    if (!confirm) return;
+    const ids = confirm.rows.map((r) => r.id);
+    if (withDiscount && settledDiscount) ids.push(settledDiscount.id);
+    archive.mutate({ ids, restoring: false });
+  }
+  function mayChange(row: Entry, key: string) {
+    return (
+      owner ||
+      canChangeEntry(
+        user?.id ?? "",
+        row.created_by,
+        row.created_at,
+        Boolean(access.data?.enabled),
+        permissions[key] === true &&
+          permissions[row.kind === "sale_charges" ? "sales" : row.kind] === true,
+        Date.now(),
+      )
+    );
+  }
+  function show(group: EntryGroup<EntryWithNames> | null) {
+    // A sales bill opens whole: all its items and charges.
+    const goods = group?.rows.filter((r) => r.kind === "sales") ?? [];
+    const row = goods[0] ?? group?.rows[0] ?? null;
+    const bill = goods.length && group ? billSummary(group.rows) : null;
+    const charges = billCharges(goods.length && group ? group.rows : []);
     setEditing(row);
+    setBillRows(goods.length && group ? group.rows : []);
     setKind((row?.kind as EntryKind) ?? permitted[0] ?? "sales");
     setEntryDate(row?.entry_date ?? indiaToday());
     setSalesman(row?.salesman_id ?? "");
-    setBillNo(row?.bill_no ?? "");
+    setBillNo(bill ? bestBillNo(bill.billNos) : (row?.bill_no ?? ""));
     setWithGst(row?.with_gst ?? false);
-    setTransport(row?.transport_name ?? "");
-    setBilty(row?.bilty_no ?? "");
-    setHamali("");
-    setFreight("");
-    setOther("");
-    setOtherNote("");
+    setTransport(bill ? bill.transport : (row?.transport_name ?? ""));
+    setBilty(group?.rows.find((r) => r.bilty_no.trim())?.bilty_no.trim() ?? row?.bilty_no ?? "");
+    setHamali(charges.hamali ? String(charges.hamali) : "");
+    setFreight(charges.freight ? String(charges.freight) : "");
+    setOther(charges.other ? String(charges.other) : "");
+    setOtherNote(charges.otherNote);
     setDiscount("");
-    setLines([
-      {
-        item: row?.item_id ?? "",
-        quantity: String(row?.quantity || 1),
-        rate: row ? String(row.rate) : "",
-        gst: row?.gst_rate_manual ? String(row.gst_rate) : "",
-      },
-    ]);
+    setLines(
+      row
+        ? (goods.length ? goods : [row]).map((r) => ({
+            id: r.id,
+            key: r.id,
+            item: r.item_id ?? "",
+            quantity: String(r.quantity || 1),
+            rate: String(r.rate),
+            gst: r.gst_rate_manual ? String(r.gst_rate) : "",
+          }))
+        : [newLine()],
+    );
     setCustomer(row?.customer_id ?? "");
     setSupplier(row?.supplier_id ?? "");
     setParty(row?.supplier_id ? "supplier" : "customer");
@@ -405,16 +483,22 @@ export function EntriesPage({
       return new Map(r.data.map((i) => [i.id, Number(i.gst_rate)]));
     },
   });
+  // A saved line keeps the rate it was billed at, even if the item's GST rate changed since.
+  function lineGstRate(line: BillLine) {
+    if (line.gst) return Number(line.gst);
+    const saved = savedLine(line);
+    if (saved?.with_gst && !saved.gst_rate_manual && saved.item_id === line.item)
+      return Number(saved.gst_rate);
+    return line.item ? itemRates.data?.get(line.item) : undefined;
+  }
   const gstPreview =
     withGst && (kind === "sales" || kind === "returns") && owner
       ? billGstPreview(
           lines.map((l) => ({
             value: Number(l.quantity || 0) * Number(l.rate || 0),
-            gstRate: l.gst ? Number(l.gst) : l.item ? itemRates.data?.get(l.item) : undefined,
+            gstRate: lineGstRate(l),
           })),
-          kind === "sales" && !editing
-            ? Number(hamali || 0) + Number(freight || 0) + Number(other || 0)
-            : 0,
+          kind === "sales" ? Number(hamali || 0) + Number(freight || 0) + Number(other || 0) : 0,
         )
       : null;
   const billTotal = lines.reduce(
@@ -424,7 +508,7 @@ export function EntriesPage({
   const firstLine = lines[0] ?? { item: "", quantity: "0", rate: "0" };
   const total =
     kind === "sales"
-      ? billTotal + (editing ? 0 : Number(hamali || 0) + Number(freight || 0) + Number(other || 0))
+      ? billTotal + Number(hamali || 0) + Number(freight || 0) + Number(other || 0)
       : entryTotal(
           kind,
           Number(firstLine.quantity),
@@ -460,181 +544,51 @@ export function EntriesPage({
           </p>
           <h1 className="mt-2 font-display text-3xl font-extrabold">Entries</h1>
           <p className="mt-2 text-sm text-muted-foreground">
-            Sales bills (one or more items), purchases, payments, returns, adjustments, discounts
-            and write-offs.
+            Sales bills, payments, returns, adjustments, discounts and write-offs. Each bill is one
+            entry, with its items and charges inside.
           </p>
         </div>
         <Button disabled={!permitted.length} onClick={() => show(null)}>
           <Plus className="size-4" /> Add entry
         </Button>
       </header>
-      <div className="mb-5 grid gap-3 sm:grid-cols-4">
-        <SearchInput
-          aria-label="Search notes or bill number"
-          value={search.q}
-          onCommit={(q) => onSearchChange({ q: q, page: 1 })}
-          placeholder="Search notes or bill no."
-        />
-        <Select value={search.kind} onValueChange={(kind) => onSearchChange({ kind, page: 1 })}>
-          <SelectTrigger aria-label="Filter entry type">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All entry types</SelectItem>
-            {entryKinds.map((k) => (
-              <SelectItem key={k} value={k}>
-                {entryKindLabels[k]}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={search.status}
-          onValueChange={(status) => onSearchChange({ status, page: 1 })}
-        >
-          <SelectTrigger aria-label="Entry status">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="active">Active entries</SelectItem>
-            <SelectItem value="archived">Deleted entries</SelectItem>
-          </SelectContent>
-        </Select>
-        <Select value={search.sort} onValueChange={(sort) => onSearchChange({ sort, page: 1 })}>
-          <SelectTrigger aria-label="Sort entries">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="newest">Newest first</SelectItem>
-            <SelectItem value="oldest">Oldest first</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+      {search.lr !== "pending" && <LrReminder className="mb-5" />}
+      <EntryFilters search={search} onSearchChange={onSearchChange} />
+      {rows.data?.tooMany && (
+        <p className="mb-3 text-xs text-muted-foreground">
+          Many names match, so some entries may be missing. Type more letters to narrow it down.
+        </p>
+      )}
       {rows.isError && <p role="alert">Entries could not be loaded.</p>}
       {rows.isLoading && <p>Loading entries…</p>}
       <div className="space-y-3">
-        {rows.data?.rows.map((row) => {
-          const own = user?.id === row.created_by;
-          const allow = (key: string) =>
-            owner ||
-            canChangeEntry(
-              user?.id ?? "",
-              row.created_by,
-              row.created_at,
-              Boolean(access.data?.enabled),
-              permissions[key] === true && permissions[row.kind] === true,
-              Date.now(),
-            );
+        {rows.data?.groups.map((group) => {
+          // Staff may change a bill only when every part of it is their own and recent.
+          const allow = (key: string) => group.rows.every((row) => mayChange(row, key));
           return (
-            <section
-              key={row.id}
-              className="rounded-xl border bg-card p-4"
-              aria-label={`Entry ${row.notes || row.id}`}
-            >
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div>
-                  <p className="text-xs font-bold uppercase tracking-wide text-primary">
-                    {entryKindLabels[row.kind as EntryKind] ?? row.kind} ·{" "}
-                    {own ? "Your entry" : "Workspace entry"} {row.deleted_at ? "· Deleted" : ""}
-                  </p>
-                  {entryNames(row) && <p className="mt-2 font-semibold">{entryNames(row)}</p>}
-                  <p className={entryNames(row) ? "mt-1 text-sm" : "mt-2 font-semibold"}>
-                    {row.notes || "No notes"}
-                  </p>
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {dateLabel(row.entry_date)}
-                    {row.bill_no && ` · Bill ${row.bill_no}`}
-                    {row.kind === "sale_charges" &&
-                      ` · ${chargeLabels[row.charge_type ?? ""] ?? "Charge"}`}
-                    {row.transport_name && ` · ${row.transport_name}`}
-                    {row.bilty_no && ` · Bilty ${row.bilty_no}`}
-                    {row.with_gst &&
-                      ` · incl. GST ${formatIndianNumber(row.gst_rate)}% (${formatRupees(row.gst_amount)})`}
-                    {row.names?.salesman_name && ` · ${row.names.salesman_name}`} ·{" "}
-                    {isMoneyOnly(row.kind as EntryKind)
-                      ? row.kind === "payments"
-                        ? row.direction === "in"
-                          ? "Received"
-                          : "Paid"
-                        : row.kind === "sale_charges"
-                          ? "Added to what the customer owes"
-                          : row.kind === "balance_adjustments"
-                            ? `${row.is_opening ? "Opening balance" : "Adjustment"}: ${
-                                row.customer_id
-                                  ? row.direction === "out"
-                                    ? "customer owes more"
-                                    : "customer owes less"
-                                  : row.direction === "in"
-                                    ? "you owe the supplier more"
-                                    : "you owe the supplier less"
-                              }`
-                            : "Reduces what the customer owes"
-                      : `${formatIndianNumber(row.quantity)} ${row.names?.item_unit ?? "units"} · ${formatRupees(row.rate)} per ${row.names?.item_unit ?? "unit"}`}
-                  </p>
-                  {row.entry_date !== indiaToday(Date.parse(row.created_at)) && (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Recorded {new Date(row.created_at).toLocaleString("en-IN")}
-                    </p>
-                  )}
-                  {row.kind === "purchases" && (
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Landed expense: {formatRupees(row.landed_expense)} · Landed cost per unit:{" "}
-                      {formatRupees(row.rate + row.landed_expense / row.quantity)}
-                    </p>
-                  )}
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="mr-2 font-bold">{formatRupees(entryAmount(row))}</span>
-                  {(row.kind === "sales" || row.kind === "sale_charges") && !row.deleted_at && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        void printInvoice(row).catch((e: unknown) =>
-                          toast.error(e instanceof Error ? e.message : "Invoice could not open."),
-                        )
-                      }
-                    >
-                      <Printer className="size-3" />
-                      Invoice
-                    </Button>
-                  )}
-                  {!row.deleted_at && allow("edit_own") && (
-                    <Button variant="outline" size="sm" onClick={() => show(row)}>
-                      <Pencil className="size-3" />
-                      Edit
-                    </Button>
-                  )}
-                  {allow("delete_own") &&
-                    (row.deleted_at ? (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={archive.isPending}
-                        onClick={() => archive.mutate({ row, wholeBill: false })}
-                      >
-                        <Archive className="size-3" />
-                        Restore
-                      </Button>
-                    ) : (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={archive.isPending}
-                        onClick={() => setConfirm(row)}
-                      >
-                        <Trash2 className="size-3" />
-                        Delete
-                      </Button>
-                    ))}
-                </div>
-              </div>
-            </section>
+            <EntryCard
+              key={group.key}
+              group={group}
+              own={group.rows.every((row) => user?.id === row.created_by)}
+              canEdit={allow("edit_own")}
+              canDelete={allow("delete_own")}
+              busy={archive.isPending || fixBillNo.isPending}
+              onEdit={() => show(group)}
+              onDelete={() => setConfirm(group)}
+              onRestore={() =>
+                archive.mutate({ ids: group.rows.map((r) => r.id), restoring: true })
+              }
+              onUseBillNo={(billNo) =>
+                fixBillNo.mutate({ ids: group.rows.map((r) => r.id), billNo })
+              }
+            />
           );
         })}
-        {rows.data?.rows.length === 0 && (
+        {rows.data?.groups.length === 0 && (
           <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
-            No entries match this view.
+            {search.lr === "pending"
+              ? "Every sale here has its LR no."
+              : "No entries match this search."}
           </p>
         )}
       </div>
@@ -646,10 +600,10 @@ export function EntriesPage({
         >
           Previous entries
         </Button>
-        <span className="text-xs text-muted-foreground">{rows.data?.count ?? 0} entries</span>
+        <span className="text-xs text-muted-foreground">Page {search.page}</span>
         <Button
           variant="outline"
-          disabled={search.page * 25 >= (rows.data?.count ?? 0)}
+          disabled={!rows.data?.hasNext}
           onClick={() => onSearchChange({ page: search.page + 1 })}
         >
           Next entries
@@ -662,32 +616,40 @@ export function EntriesPage({
       <AlertDialog open={Boolean(confirm)} onOpenChange={(o) => !o && setConfirm(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete this entry?</AlertDialogTitle>
+            <AlertDialogTitle>
+              {confirm?.isBill ? "Delete this whole bill?" : "Delete this entry?"}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              {confirm
-                ? `${entryKindLabels[confirm.kind as EntryKind] ?? confirm.kind}${entryNames(confirm) ? ` · ${entryNames(confirm)}` : ""} · ${formatRupees(entryAmount(confirm))}. `
-                : ""}
-              Its stock and balance effect is reversed. You can restore it later from &quot;Deleted
-              entries&quot;.
+              {confirm && describe(confirm)} Its effect on stock and balances is reversed. You can
+              bring it back later from &quot;Deleted entries&quot;.
+              {confirm?.isBill &&
+                confirm.rows.length > 1 &&
+                " To remove only one item, use Edit instead."}
+              {settledDiscount &&
+                ` A discount of ${formatRupees(settledDiscount.payment_amount)} was recorded with this payment.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-wrap gap-2">
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            {confirm?.bill_no && (confirm.kind === "sales" || confirm.kind === "sale_charges") && (
+            {settledDiscount && (
               <Button
                 variant="outline"
                 disabled={archive.isPending}
-                onClick={() => confirm && archive.mutate({ row: confirm, wholeBill: true })}
+                onClick={() => deleteGroup(false)}
               >
-                Delete whole bill {confirm.bill_no}
+                Delete payment only
               </Button>
             )}
             <Button
               variant="destructive"
-              disabled={archive.isPending}
-              onClick={() => confirm && archive.mutate({ row: confirm, wholeBill: false })}
+              disabled={archive.isPending || discountWithPayment.isLoading}
+              onClick={() => deleteGroup(true)}
             >
-              {confirm?.bill_no ? "Delete this line only" : "Delete"}
+              {settledDiscount
+                ? "Delete payment and discount"
+                : confirm?.isBill
+                  ? "Delete bill"
+                  : "Delete"}
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -695,7 +657,9 @@ export function EntriesPage({
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetContent className="overflow-y-auto p-6 sm:max-w-lg">
           <SheetHeader>
-            <SheetTitle>{editing ? "Edit entry" : "Add entry"}</SheetTitle>
+            <SheetTitle>
+              {editing ? (kind === "sales" ? "Edit bill" : "Edit entry") : "Add entry"}
+            </SheetTitle>
             <SheetDescription>
               Use the item's buying/selling unit. Enter the actual rate for this transaction.
             </SheetDescription>
@@ -757,9 +721,9 @@ export function EntriesPage({
             </div>
             {kind === "sales" && !editing && entryDate < indiaToday() && (
               <p className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:bg-amber-950 dark:text-amber-100">
-                Entering an old bill? Enter the <b>purchases</b> for that period first. A
-                sale&apos;s cost is fixed when you save it, using the stock bought up to its date
-                that is already in the app.
+                Entering an old bill? Enter the <b>purchases</b> for that period too. Profit uses
+                the average cost of stock bought up to the sale date, and updates when you add or
+                correct a purchase.
               </p>
             )}
             {(kind === "payments" || kind === "returns" || kind === "balance_adjustments") && (
@@ -883,14 +847,14 @@ export function EntriesPage({
             )}
             {!isMoneyOnly(kind) &&
               lines.map((line, n) => (
-                <fieldset key={n} className="space-y-3 rounded-xl border p-3">
+                <fieldset key={line.key ?? n} className="space-y-3 rounded-xl border p-3">
                   <legend className="px-1 text-xs font-semibold text-muted-foreground">
                     {lines.length > 1 ? `Item ${n + 1}` : "Item"}
                   </legend>
                   <RecordPicker
                     type="item"
                     value={line.item}
-                    selectedLabel={n === 0 ? editingNames?.item_name : undefined}
+                    selectedLabel={savedLine(line)?.names?.item_name}
                     onChange={(item) => updateLine(n, { item })}
                   />
                   <div className="grid grid-cols-2 gap-4">
@@ -959,12 +923,12 @@ export function EntriesPage({
                   )}
                 </fieldset>
               ))}
-            {kind === "sales" && !editing && (
+            {kind === "sales" && (
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setLines((all) => [...all, { item: "", quantity: "1", rate: "" }])}
+                onClick={() => setLines((all) => [...all, newLine()])}
               >
                 <Plus className="size-3" /> Add another item to this bill
               </Button>
@@ -1064,7 +1028,7 @@ export function EntriesPage({
                 </div>
               </div>
             )}
-            {kind === "sales" && !editing && (
+            {kind === "sales" && (
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <Label htmlFor="entry-hamali">Hamali (customer pays)</Label>
@@ -1198,15 +1162,12 @@ export function EntriesPage({
                     l.item && gstPreview.perLine[n] ? (
                       <p key={n}>
                         {lines.length > 1 ? `Item ${n + 1}: ` : ""}GST{" "}
-                        {formatIndianNumber(
-                          l.gst ? Number(l.gst) : (itemRates.data?.get(l.item) ?? 0),
-                        )}
-                        % = {formatRupees(gstPreview.perLine[n]!)}
+                        {formatIndianNumber(lineGstRate(l) ?? 0)}% ={" "}
+                        {formatRupees(gstPreview.perLine[n]!)}
                       </p>
                     ) : null,
                   )}
                   {kind === "sales" &&
-                    !editing &&
                     Number(hamali || 0) + Number(freight || 0) + Number(other || 0) > 0 && (
                       <p>
                         Charges{" "}

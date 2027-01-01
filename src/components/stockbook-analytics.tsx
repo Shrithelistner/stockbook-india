@@ -290,6 +290,7 @@ export function AnalyticsPage() {
           "Period",
           "Sales",
           "Returns",
+          "Discounts",
           "Net sales",
           "Cost",
           "Profit",
@@ -384,8 +385,9 @@ export function AnalyticsPage() {
         <p className="text-xs font-bold uppercase tracking-wide text-primary">Owner only</p>
         <h1 className="font-display text-3xl font-bold">Analytics</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Profit = sales minus the cost saved at the moment of each sale. Customer returns are taken
-          off. Financial year runs April to March.
+          Profit = sales minus the average cost of the goods on the sale date. Correcting a purchase
+          rate corrects the profit too. Customer returns are taken off. Financial year runs April to
+          March.
         </p>
       </header>
 

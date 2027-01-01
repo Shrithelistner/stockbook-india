@@ -46,7 +46,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { SupplierLedgerSheet } from "@/components/stockbook-supplier-ledger";
 import type { Tables, Json } from "@/integrations/supabase/types";
-import { loadAccess } from "@/lib/stockbook-access";
+import { canListParties, loadAccess } from "@/lib/stockbook-access";
 import { useStockbookAuth } from "@/hooks/use-stockbook-auth";
 import { formatIndianNumber, formatRupees } from "@/lib/stockbook";
 import {
@@ -232,6 +232,7 @@ export function PurchasesPage({
   const [viewName, setViewName] = useState("");
   const stats = useQuery({
     queryKey: ["stockbook", "purchase-stats"],
+    enabled: owner,
     // Totals are added up here from purchase_summary, so they work without a database function.
     queryFn: async () => {
       const rows = await fetchAllRows<PurchaseTotalsRow>((from, to) =>
@@ -245,9 +246,10 @@ export function PurchasesPage({
       return summarisePurchases(rows, new Date().toISOString().slice(0, 10));
     },
   });
+  const showSuppliers = canListParties(owner, search.q);
   const suppliers = useQuery({
     queryKey: ["stockbook", "supplier-balances", search.q, search.page],
-    enabled: search.tab === "suppliers",
+    enabled: search.tab === "suppliers" && showSuppliers,
     queryFn: async () => {
       const r = await supabase.rpc("stockbook_supplier_balances", {
         p_query: search.q,
@@ -364,9 +366,11 @@ export function PurchasesPage({
       });
       if (r.error) throw r.error;
     },
-    onSuccess: async () => {
+    onSuccess: async (_, p) => {
       setSelected(null);
-      toast.success("Purchase archive status updated.");
+      toast.success(
+        p.deleted_at ? "Purchase restored." : "Purchase deleted. You can restore it from Deleted.",
+      );
       await invalidate();
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -535,32 +539,35 @@ export function PurchasesPage({
           </Button>
         )}
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Metric
-          label="Invoice value"
-          value={formatRupees(num(stats.data?.invoice_total ?? 0))}
-          note="Active purchases · goods only"
-          icon={ReceiptText}
-        />
-        <Metric
-          label="Landed total"
-          value={formatRupees(num(stats.data?.landed_total ?? 0))}
-          note="Invoice + all extra charges"
-          icon={PackageCheck}
-        />
-        <Metric
-          label="Amount paid"
-          value={formatRupees(num(stats.data?.paid_total ?? 0))}
-          note="Payments linked to purchases"
-          icon={Wallet}
-        />
-        <Metric
-          label="Pending invoices"
-          value={formatRupees(num(stats.data?.pending_total ?? 0))}
-          note={`${stats.data?.overdue_count ?? 0} overdue invoices`}
-          icon={Clock3}
-        />
-      </div>
+      {/* Business totals are for the owner only. */}
+      {owner && (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <Metric
+            label="Invoice value"
+            value={formatRupees(num(stats.data?.invoice_total ?? 0))}
+            note="Active purchases · goods only"
+            icon={ReceiptText}
+          />
+          <Metric
+            label="Landed total"
+            value={formatRupees(num(stats.data?.landed_total ?? 0))}
+            note="Invoice + all extra charges"
+            icon={PackageCheck}
+          />
+          <Metric
+            label="Amount paid"
+            value={formatRupees(num(stats.data?.paid_total ?? 0))}
+            note="Payments linked to purchases"
+            icon={Wallet}
+          />
+          <Metric
+            label="Pending invoices"
+            value={formatRupees(num(stats.data?.pending_total ?? 0))}
+            note={`${stats.data?.overdue_count ?? 0} overdue invoices`}
+            icon={Clock3}
+          />
+        </div>
+      )}
       {stats.isError && (
         <p role="alert" className="text-sm text-destructive">
           Purchase totals could not load.
@@ -611,7 +618,7 @@ export function PurchasesPage({
               ["pending", "Pending"],
               ["paid", "Paid / credit"],
               ["overdue", "Overdue"],
-              ["archived", "Archived"],
+              ["archived", "Deleted"],
             ]}
           />
           <Choice
@@ -669,6 +676,11 @@ export function PurchasesPage({
             Goods invoice value only. Freight, customs and extra charges do not increase supplier
             dues.
           </p>
+          {access.isSuccess && !showSuppliers && (
+            <p className="py-6 text-sm text-muted-foreground">
+              Type at least 2 letters of the supplier's name in the search box above.
+            </p>
+          )}
           {suppliers.isError && <p role="alert">Supplier balances could not load.</p>}
           {suppliers.isLoading && <p className="py-6">Loading supplier balances…</p>}
           {suppliers.data?.map((s) => (
@@ -768,7 +780,7 @@ export function PurchasesPage({
                   }
                 >
                   {p.deleted_at
-                    ? "Archived"
+                    ? "Deleted"
                     : num(p.pending_amount) <= 0
                       ? "Paid / credit"
                       : p.due_date && p.due_date < today()
@@ -1203,7 +1215,7 @@ export function PurchasesPage({
                         <div>
                           <p className="font-semibold">
                             {formatRupees(p.amount)} · {dateText(p.payment_date)}
-                            {p.deleted_at ? " · Archived" : ""}
+                            {p.deleted_at ? " · Deleted" : ""}
                           </p>
                           <p className="mt-1 text-muted-foreground">{p.notes}</p>
                         </div>
@@ -1222,7 +1234,7 @@ export function PurchasesPage({
                             disabled={archivePayment.isPending}
                             onClick={() => archivePayment.mutate(p)}
                           >
-                            {p.deleted_at ? "Restore payment" : "Archive payment"}
+                            {p.deleted_at ? "Restore payment" : "Delete payment"}
                           </Button>
                         )}
                       </div>
@@ -1232,7 +1244,8 @@ export function PurchasesPage({
                     Invoice landed cost above is the full purchase cost per original unit. Current
                     item average cost also includes opening stock and other purchases. Later charges
                     increase positive remaining-stock value; when stock is zero, charges are
-                    recorded but not capitalized. Past sale cost snapshots stay unchanged.
+                    recorded but not capitalized. Correcting a rate here also corrects the profit on
+                    goods already sold.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     {!active.deleted_at && canChange(active, "edit_own") && (
@@ -1260,7 +1273,7 @@ export function PurchasesPage({
                         onClick={() => archive.mutate(active)}
                       >
                         <Archive className="size-4" />
-                        {active.deleted_at ? "Restore purchase" : "Archive purchase"}
+                        {active.deleted_at ? "Restore purchase" : "Delete purchase"}
                       </Button>
                     )}
                   </div>
@@ -1323,7 +1336,7 @@ export function PurchasesPage({
                   </p>
                   <p className="text-xs text-muted-foreground">
                     The full allocated bill increases the value of positive remaining stock now;
-                    earlier sales keep their recorded cost. Supplier dues are unchanged.
+                    earlier sales keep their cost. Supplier dues are unchanged.
                   </p>
                   <div className="flex gap-3">
                     <Button type="button" variant="outline" onClick={() => setMode("details")}>

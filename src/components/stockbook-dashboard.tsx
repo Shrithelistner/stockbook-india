@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { LrReminder } from "@/components/stockbook-lr";
 import { TodaySummary } from "@/components/stockbook-today";
 import { Link } from "@tanstack/react-router";
 import {
@@ -119,6 +120,7 @@ export function DashboardPage() {
         </div>
       </div>
 
+      <LrReminder className="mb-5" />
       <TodaySummary />
 
       {overview.isLoading ? (

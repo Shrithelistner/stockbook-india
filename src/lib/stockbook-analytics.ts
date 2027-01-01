@@ -1,5 +1,5 @@
 /**
- * Owner analytics: profit = sales value − cost at the time of sale (sale_cost_snapshots).
+ * Owner analytics: profit = sales value − cost of the goods on the sale date (stockbook-sale-cost).
  * Pure functions so the numbers can be tested without the database.
  */
 
@@ -117,7 +117,7 @@ export type ProfitLine = {
 /**
  * Turns sales and customer returns into profit lines.
  * A customer return takes back revenue and the cost of the goods coming back. Its cost uses the
- * average snapshot cost of that customer's earlier sales of that item, else the item's average sale
+ * average cost of that customer's earlier sales of that item, else the item's average sale
  * cost, so profit on the original sale is not changed.
  */
 export function buildProfitLines(

@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { formatIndianNumber } from "@/lib/stockbook";
 import { periodOf } from "@/lib/stockbook-analytics";
+import { NO_LR } from "@/lib/stockbook-entry-bills";
 import { invoiceModel } from "@/lib/stockbook-invoice";
 
 const esc = (s: string) =>
@@ -114,7 +115,9 @@ export async function printInvoice(entry: {
     );
     const c = company.data;
     const first = lines.data.find((l) => l.kind === "sales") ?? lines.data[0]!;
-    const transport = lines.data.find((l) => l.transport_name || l.bilty_no);
+    const transport = lines.data.find(
+      (l) => l.transport_name || (l.bilty_no && l.bilty_no !== NO_LR),
+    );
     const date = periodOf(first.entry_date, "day").label;
     const taxHead = model.withGst
       ? model.interstate
@@ -168,7 +171,7 @@ ${c?.gstin ? `<div><b>GSTIN:</b> ${esc(c.gstin)}</div>` : ""}${stateName(c?.stat
 ${customer.data?.gstin ? `<div>GSTIN: ${esc(customer.data.gstin)}</div>` : ""}${customer.data?.phone ? `<div>${esc(customer.data.phone)}</div>` : ""}</div>
 <div class=box><div class=muted>Place of supply</div><b>${esc(stateName(customer.data?.state_id) || "—")}</b>
 ${model.withGst ? `<div class=muted>${model.interstate ? "Inter-state supply (IGST)" : "Within state (CGST + SGST)"}</div>` : ""}
-${transport ? `<div style="margin-top:6px">Transport: <b>${esc(transport.transport_name || "—")}</b>${transport.bilty_no ? ` · Bilty ${esc(transport.bilty_no)}` : ""}</div>` : ""}</div></div>
+${transport ? `<div style="margin-top:6px">Transport: <b>${esc(transport.transport_name || "—")}</b>${transport.bilty_no && transport.bilty_no !== NO_LR ? ` · Bilty ${esc(transport.bilty_no)}` : ""}</div>` : ""}</div></div>
 <table><thead><tr><th>#</th><th>Item</th>${model.withGst ? "<th>HSN</th>" : ""}<th class=n>Qty</th><th class=n>Rate</th><th class=n>Value</th>${taxHead}<th class=n>Total</th></tr></thead>
 <tbody>${body}</tbody><tfoot>${totals}</tfoot></table>${rates}
 <div class=words><b>In words:</b> ${esc(model.words)}</div>

@@ -37,4 +37,5 @@ use the editor.
 
 ## Purchase accounting
 - Write multi-line purchases and linked bills/payments through atomic membership-checked database RPCs; direct browser writes remain unavailable so allocation and staff windows cannot be bypassed.
-- Replay inventory in effective-date order and keep sale cost snapshots owner-private and immutable; late bills enter valuation at recording time, never retroactively change historical sale costs.
+- Replay inventory in effective-date order and keep sale cost snapshots owner-private and immutable. Later charges enter valuation at recording time and never change the cost of earlier sales.
+- Profit does not read snapshots directly: `src/lib/stockbook-sale-cost.ts` recalculates every sale's cost from current records, so corrected purchase rates and opening costs reach past profit (owner's decision, Jan 2027). Snapshots are only the fallback. Keep it in step with `stockbook_inventory_replay_at`.

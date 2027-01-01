@@ -97,7 +97,16 @@ export function newBillNumber(date: string, random = Math.random()) {
 }
 
 /** gst: "" uses the item's GST rate; otherwise a GST % chosen for this line. */
-export type BillLine = { item: string; quantity: string; rate: string; gst?: string };
+export type BillLine = {
+  item: string;
+  quantity: string;
+  rate: string;
+  gst?: string;
+  /** The saved row this line came from, when editing a bill. */
+  id?: string;
+  /** Keeps each line's picker with its own line when another line is removed. */
+  key?: string;
+};
 
 export const gstSlabs = ["0", "5", "12", "18", "28"] as const;
 
@@ -128,7 +137,7 @@ export function readBillLines(lines: ReadonlyArray<BillLine>) {
 
 /** Removes characters that would break a PostgREST or() filter. */
 export function cleanSearch(q: string) {
-  return q.replace(/[%,()*\\]/g, " ").trim();
+  return q.replace(/[%,()*\\"]/g, " ").trim();
 }
 
 export const roundPaise = (value: number) => Math.round(value * 100) / 100;
