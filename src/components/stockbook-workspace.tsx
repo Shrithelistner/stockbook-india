@@ -78,6 +78,9 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { contactText } from "@/lib/stockbook-contacts";
+import { useOwnerUnlocked } from "@/hooks/use-owner-unlocked";
+import { ContactLockButton } from "@/components/stockbook-contact-lock";
 import { supabase } from "@/integrations/supabase/client";
 import {
   calculateStockValue,
@@ -274,6 +277,9 @@ function titleCase(value: string) {
 }
 
 export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }: Props) {
+  const party = entity === "customers" || entity === "suppliers";
+  const unlocked = useOwnerUnlocked();
+  const showContacts = !party || unlocked;
   const queryClient = useQueryClient();
   const meta = ENTITY_LABELS[entity];
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -640,11 +646,14 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
             </div>
           </div>
         </div>
-        <Button onClick={startCreate} className="h-10 shrink-0 rounded-lg px-3.5 sm:px-4">
-          <Plus className="size-4" />
-          <span className="hidden sm:inline">Add {meta.singular.toLowerCase()}</span>
-          <span className="sm:hidden">Add</span>
-        </Button>
+        <div className="flex shrink-0 flex-col gap-2 sm:ml-auto sm:flex-row">
+          {party && <ContactLockButton compact className="h-10" />}
+          <Button onClick={startCreate} className="h-10 shrink-0 rounded-lg px-3.5 sm:px-4">
+            <Plus className="size-4" />
+            <span className="hidden sm:inline">Add {meta.singular.toLowerCase()}</span>
+            <span className="sm:hidden">Add</span>
+          </Button>
+        </div>
       </div>
 
       <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -932,7 +941,7 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
                               ? `${formatIndianNumber(asNumber(record["current_stock"] ?? record["opening_stock"]))} ${formatUnit(asText(record["unit"]), asNumber(record["current_stock"] ?? record["opening_stock"]))}`
                               : entity === "salesmen"
                                 ? "Sales team"
-                                : asText(record["phone"]) || "No phone added"}
+                                : contactText(record["phone"], showContacts, "No phone added")}
                           </p>
                         </div>
                       </div>
@@ -1015,9 +1024,7 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
                           <TableCell className="text-[11px]">
                             {entity === "customers"
                               ? `${asText(record["credit_days"])} days`
-                              : asText(record["gstin"]) || (
-                                  <span className="text-muted-foreground">Not added</span>
-                                )}
+                              : contactText(record["gstin"], showContacts, "Not added")}
                           </TableCell>
                         )}
                         <TableCell>
@@ -1159,6 +1166,7 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
                 ? `Add the details you need. Fields marked optional can be left blank.`
                 : `Added ${selected ? new Intl.DateTimeFormat("en-IN", { dateStyle: "long" }).format(new Date(selected.created_at)) : ""}`}
             </SheetDescription>
+            {party && selected && <ContactLockButton className="self-center sm:self-start" />}
           </SheetHeader>
           {editing ? (
             <form
@@ -1172,6 +1180,7 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
                 locationData,
                 selected !== null,
                 categories.data ?? [],
+                showContacts || selected === null,
               )}
               {entity === "items" && <ItemValuePreview form={form} />}
               <div className="pb-6 pt-2">
@@ -1211,7 +1220,7 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
                         ? "Archived record"
                         : entity === "items"
                           ? asText(selected["category"]) || "Uncategorised"
-                          : asText(selected["phone"]) || "No phone number"}
+                          : contactText(selected["phone"], showContacts, "No phone number")}
                     </p>
                   </div>
                 </div>
@@ -1261,17 +1270,19 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
                   </div>
                 )}
                 <div className="overflow-hidden rounded-xl border border-border">
-                  {detailRows(entity, selected, cityNames, stateNames).map(([label, value]) => (
-                    <div
-                      key={label}
-                      className="grid grid-cols-[minmax(0,0.65fr)_minmax(0,1fr)] gap-4 border-b border-border/70 px-4 py-3 last:border-0"
-                    >
-                      <span className="text-[10px] text-muted-foreground">{label}</span>
-                      <span className="break-words text-right text-[11px] font-medium">
-                        {value || "—"}
-                      </span>
-                    </div>
-                  ))}
+                  {detailRows(entity, selected, cityNames, stateNames, showContacts).map(
+                    ([label, value]) => (
+                      <div
+                        key={label}
+                        className="grid grid-cols-[minmax(0,0.65fr)_minmax(0,1fr)] gap-4 border-b border-border/70 px-4 py-3 last:border-0"
+                      >
+                        <span className="text-[10px] text-muted-foreground">{label}</span>
+                        <span className="break-words text-right text-[11px] font-medium">
+                          {value || "—"}
+                        </span>
+                      </div>
+                    ),
+                  )}
                 </div>
                 {asText(selected["notes"]) && (
                   <div>
@@ -1371,6 +1382,7 @@ function renderEntityForm(
   options: LocationOptions | undefined,
   editing: boolean,
   savedCategories: ReadonlyArray<string> = [],
+  showContacts = true,
 ) {
   const textField = (
     key: string,
@@ -1622,13 +1634,20 @@ function renderEntityForm(
         {textField("name", {
           placeholder: entity === "customers" ? "Business or contact name" : "Supplier name",
         })}
-        {textField("phone", {
-          type: "tel",
-          placeholder: "+91",
-          required: false,
-          maxLength: 20,
-          autoComplete: "tel",
-        })}
+        {showContacts ? (
+          textField("phone", {
+            type: "tel",
+            placeholder: "+91",
+            required: false,
+            maxLength: 20,
+            autoComplete: "tel",
+          })
+        ) : (
+          <p className="rounded-lg bg-secondary/60 px-3 py-2 text-xs text-muted-foreground">
+            Phone number and GSTIN are hidden and stay as they are. Tap Show contact details above
+            to change them.
+          </p>
+        )}
         <div className="grid gap-4 sm:grid-cols-2">
           {selectField("state_id", states, "Select a state")}
           {selectField(
@@ -1649,7 +1668,8 @@ function renderEntityForm(
             Manage locations
           </Link>
         </p>
-        {textField("gstin", { placeholder: "15-character GSTIN", required: false, maxLength: 15 })}
+        {showContacts &&
+          textField("gstin", { placeholder: "15-character GSTIN", required: false, maxLength: 15 })}
       </>
     );
     if (entity === "customers")
@@ -1708,6 +1728,7 @@ function detailRows(
   record: EntityRecord,
   cities: Map<string, string>,
   states: Map<string, string>,
+  showContacts: boolean,
 ): [string, string][] {
   if (entity === "items")
     return [
@@ -1720,11 +1741,11 @@ function detailRows(
       : ([
           ["City", cities.get(asText(record["city_id"])) ?? "—"],
           ["State", states.get(asText(record["state_id"])) ?? "—"],
-          ["GSTIN", asText(record["gstin"]) || "Not added"],
+          ["GSTIN", contactText(record["gstin"], showContacts, "Not added")],
         ] as [string, string][]);
   if (entity === "customers")
     return [
-      ["Phone", asText(record["phone"]) || "Not added"],
+      ["Phone", contactText(record["phone"], showContacts, "Not added")],
       ...contact,
       ["Credit terms", `${asText(record["credit_days"])} days`],
       [
@@ -1736,9 +1757,13 @@ function detailRows(
       ["Status", record["is_active"] === false ? "Inactive" : "Active"],
     ];
   if (entity === "suppliers")
-    return [["Phone", asText(record["phone"]) || "Not added"], ...contact, ["Status", "Active"]];
+    return [
+      ["Phone", contactText(record["phone"], showContacts, "Not added")],
+      ...contact,
+      ["Status", "Active"],
+    ];
   return [
-    ["Phone", asText(record["phone"]) || "Not added"],
+    ["Phone", contactText(record["phone"], showContacts, "Not added")],
     ["Status", record["is_active"] ? "Active" : "Inactive"],
   ];
 }
