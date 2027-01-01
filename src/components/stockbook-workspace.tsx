@@ -449,6 +449,8 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
       await queryClient.invalidateQueries({ queryKey: ["stockbook", "overview"] });
       await queryClient.invalidateQueries({ queryKey: ["stockbook", "activity"] });
       await queryClient.invalidateQueries({ queryKey: ["stockbook", "item-categories"] });
+      // Profit uses the item's opening stock and cost.
+      await queryClient.invalidateQueries({ queryKey: ["stockbook", "owner-data"] });
       if (variables.record) {
         const updatedRecord = {
           ...variables.record,
