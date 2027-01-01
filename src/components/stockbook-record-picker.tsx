@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, ChevronsUpDown, UserPlus } from "lucide-react";
 import { toast } from "sonner";
@@ -53,6 +53,28 @@ async function search(type: PickerType, q: string): Promise<Option[]> {
   return r.data.map((s) => ({ id: s.id, name: s.name, detail: "" }));
 }
 
+/** Name of a record that was filled in for you (e.g. "Buy more"), before anyone searched for it. */
+async function findName(type: PickerType, id: string): Promise<string> {
+  const table = type === "item" ? "items" : type === "customer" ? "customers" : "suppliers";
+  const own = await supabase.from(table).select("name").eq("id", id).maybeSingle();
+  if (own.data?.name) return own.data.name;
+  // Staff cannot read these tables, so look through the lists they are allowed to see.
+  const fn =
+    type === "item"
+      ? "stockbook_stock"
+      : type === "customer"
+        ? "stockbook_customer_balances"
+        : "stockbook_supplier_names";
+  for (let offset = 0; offset < 1000; offset += 25) {
+    const r = await supabase.rpc(fn, { p_query: "", p_offset: offset });
+    if (r.error) throw r.error;
+    const hit = r.data.find((x) => x.id === id);
+    if (hit) return hit.name;
+    if (r.data.length < 25) break;
+  }
+  return "";
+}
+
 /**
  * One box to search and pick an item, customer or supplier. Type a few letters, tap the name.
  * Customers can also be added from here without leaving the bill.
@@ -62,12 +84,15 @@ export function RecordPicker({
   value,
   onChange,
   selectedLabel,
+  label: customLabel,
 }: {
   type: PickerType;
   value: string;
   onChange: (id: string) => void;
   /** Name to show for an already chosen record (e.g. when editing an entry). */
   selectedLabel?: string | null | undefined;
+  /** Heading above the box, when "Item", "Customer" or "Supplier" is not enough. */
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState("");
@@ -79,8 +104,16 @@ export function RecordPicker({
     enabled: open,
     queryFn: () => search(type, q),
   });
-  const label = type === "item" ? "Item" : type === "customer" ? "Customer" : "Supplier";
-  const shown = value ? (names[value] ?? selectedLabel ?? "") : "";
+  const boxId = useId();
+  const label =
+    customLabel ?? (type === "item" ? "Item" : type === "customer" ? "Customer" : "Supplier");
+  const known = value ? names[value] || selectedLabel || "" : "";
+  const found = useQuery({
+    queryKey: ["stockbook", "picker-name", type, value],
+    enabled: Boolean(value) && !known,
+    queryFn: () => findName(type, value),
+  });
+  const shown = known || (value ? (found.data ?? "") : "");
   const pick = (id: string, name: string) => {
     setNames((n) => ({ ...n, [id]: name }));
     onChange(id);
@@ -90,11 +123,12 @@ export function RecordPicker({
 
   return (
     <div className="space-y-2">
-      <Label htmlFor={`entry-${type}`}>{label}</Label>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Label htmlFor={boxId}>{label}</Label>
+      {/* modal: without it the list cannot be scrolled inside a side panel. */}
+      <Popover modal open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button
-            id={`entry-${type}`}
+            id={boxId}
             type="button"
             variant="outline"
             role="combobox"
@@ -107,7 +141,7 @@ export function RecordPicker({
             <ChevronsUpDown className="size-4 shrink-0 opacity-50" />
           </Button>
         </PopoverTrigger>
-        <PopoverContent className="w-[--radix-popover-trigger-width] min-w-72 p-0" align="start">
+        <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0" align="start">
           <Command shouldFilter={false}>
             <CommandInput
               placeholder={`Type ${type} name…`}

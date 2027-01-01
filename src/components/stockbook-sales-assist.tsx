@@ -17,6 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { SearchInput } from "@/components/search-input";
+import { SearchSelect } from "@/components/search-select";
 import { ageingBuckets, customerBills } from "@/lib/stockbook-ageing";
 import {
   buyersOf,
@@ -409,18 +410,15 @@ export function SalesAssistPage() {
         </TabsContent>
 
         <TabsContent value="item" className="mt-4 space-y-3">
-          <Select value={itemId} onValueChange={setItemId}>
-            <SelectTrigger aria-label="Choose item" className="max-w-sm">
-              <SelectValue placeholder="Choose an item" />
-            </SelectTrigger>
-            <SelectContent>
-              {items.map((i) => (
-                <SelectItem key={i.id} value={i.id}>
-                  {i.name} ({i.unit})
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <div className="max-w-sm">
+            <SearchSelect
+              label="Choose item"
+              value={itemId}
+              onChange={setItemId}
+              options={items.map((i) => ({ value: i.id, label: `${i.name} (${i.unit})` }))}
+              placeholder="Search and choose item"
+            />
+          </div>
           {itemId && buyers.length === 0 && (
             <p className="text-sm text-muted-foreground">Nobody has bought this item yet.</p>
           )}
