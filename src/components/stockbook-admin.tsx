@@ -313,6 +313,8 @@ export function CompanySettingsPage() {
       email: String(form.get("email")),
       financial_year_start: currentYear,
       state_id: stateId ?? initial?.state_id ?? null,
+      item_units: initial?.item_units ?? null,
+      item_categories: initial?.item_categories ?? null,
     });
   }
   return (
