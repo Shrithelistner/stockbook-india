@@ -103,6 +103,10 @@ export type BillLine = {
   rate: string;
   gst?: string;
   colours?: ColourInputs;
+  /** The saved row this line came from, when editing a bill. */
+  id?: string;
+  /** Keeps each line's picker with its own line when another line is removed. */
+  key?: string;
 };
 
 export const gstSlabs = ["0", "5", "12", "18", "28"] as const;
@@ -145,5 +149,5 @@ export function readBillLines(lines: ReadonlyArray<BillLine>) {
 
 /** Removes characters that would break a PostgREST or() filter. */
 export function cleanSearch(q: string) {
-  return q.replace(/[%,()*\\]/g, " ").trim();
+  return q.replace(/[%,()*\\"]/g, " ").trim();
 }

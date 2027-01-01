@@ -4,7 +4,11 @@ import { EntriesPage } from "@/components/stockbook-entries";
 import { routeMeta } from "@/lib/stockbook";
 export const Route = createFileRoute("/_authenticated/entries")({
   validateSearch: z.object({
-    q: z.string().default(""),
+    q: z.coerce.string().default(""),
+    item: z.coerce.string().default(""),
+    from: z.string().default(""),
+    to: z.string().default(""),
+    lr: z.string().default(""),
     kind: z.string().default("all"),
     status: z.string().default("active"),
     sort: z.string().default("newest"),
