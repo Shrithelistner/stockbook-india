@@ -17,6 +17,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ItemColourStock } from "@/components/stockbook-colours";
 import { supabase } from "@/integrations/supabase/client";
 import {
   calculateStockValue,
@@ -261,6 +262,12 @@ export function StockbookRecordDetail({
                 value={formatRupees(stockValue)}
                 icon={<BadgeCheck className="size-4" />}
               />
+            </div>
+          )}
+
+          {entity === "items" && (
+            <div className="mt-4 empty:hidden">
+              <ItemColourStock itemId={recordId} total={valueNumber(record["current_stock"])} />
             </div>
           )}
 

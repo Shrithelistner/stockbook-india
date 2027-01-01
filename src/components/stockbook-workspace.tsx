@@ -85,10 +85,17 @@ import {
   formatRupees,
   formatUnit,
   type StockbookEntity,
-  STOCKBOOK_UNITS,
-  STOCKBOOK_CATEGORIES,
   ENTITY_LABELS,
 } from "@/lib/stockbook";
+import { ItemColourEditor, ItemColourStock } from "@/components/stockbook-colours";
+import { ItemOptionField } from "@/components/stockbook-item-options";
+import {
+  coloursToSave,
+  loadItemColours,
+  sumDrafts,
+  type ColourDraft,
+} from "@/lib/stockbook-colours";
+import { loadItemOptions } from "@/lib/stockbook-item-options";
 import { defaultWorkspaceSearch, type WorkspaceSearch } from "@/lib/stockbook-search";
 import type { Json } from "@/integrations/supabase/types";
 
@@ -414,6 +421,14 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
     },
   });
 
+  // Colours of the item being added or edited; null until loaded.
+  const [colours, setColours] = useState<ColourDraft[] | null>(null);
+  const itemOptions = useQuery({
+    queryKey: ["stockbook", "item-options"],
+    enabled: entity === "items",
+    queryFn: loadItemOptions,
+  });
+
   const saveRecord = useMutation({
     mutationFn: async ({ values, record }: { values: FormValues; record: EntityRecord | null }) => {
       const payload = payloadFor(entity, values);
@@ -421,7 +436,8 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
         const { opening_cost, ...item } = payload;
         const result = await database.rpc("stockbook_save_item", {
           p_id: record?.id ?? null,
-          p_item: item as Json,
+          // Colours are sent only once loaded, so a failed load never wipes them.
+          p_item: { ...item, ...(colours ? { colours: coloursToSave(colours) } : {}) } as Json,
           p_cost: asNumber(opening_cost),
         });
         if (result.error) throw result.error;
@@ -449,6 +465,8 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
       await queryClient.invalidateQueries({ queryKey: ["stockbook", "overview"] });
       await queryClient.invalidateQueries({ queryKey: ["stockbook", "activity"] });
       await queryClient.invalidateQueries({ queryKey: ["stockbook", "item-categories"] });
+      await queryClient.invalidateQueries({ queryKey: ["stockbook", "item-options"] });
+      await queryClient.invalidateQueries({ queryKey: ["stockbook", "item-colours"] });
       // Profit uses the item's opening stock and cost.
       await queryClient.invalidateQueries({ queryKey: ["stockbook", "owner-data"] });
       if (variables.record) {
@@ -534,14 +552,37 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
     setForm((current) => ({ ...current, [key]: value }));
   }
 
+  // "piece" to start with, unless you deleted it from your units.
+  const units = itemOptions.data?.unit;
+  const firstUnit = !units || units.includes("piece") ? "piece" : (units[0] ?? "piece");
+
+  async function loadColours(id: string) {
+    setColours(null);
+    if (entity !== "items") return;
+    try {
+      const saved = (await loadItemColours([id])).get(id) ?? [];
+      setColours(
+        saved.map((c) => ({
+          id: c.id,
+          name: c.name,
+          stock: String(c.stock),
+          saved: String(c.stock),
+        })),
+      );
+    } catch {
+      toast.error("This item's colours could not load. Your other changes can still be saved.");
+    }
+  }
+
   function startCreate() {
     setSelected(null);
     setEditing(true);
     setForm(
       entity === "items"
-        ? { ...defaultsFor(entity), hsn_code: "", gst_rate: "0" }
+        ? { ...defaultsFor(entity), unit: firstUnit, hsn_code: "", gst_rate: "0" }
         : defaultsFor(entity),
     );
+    setColours([]);
     setDrawerOpen(true);
   }
 
@@ -567,10 +608,17 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
     setForm(defaultsFor(entity, selected));
     setEditing(true);
     void loadItemTax(selected.id);
+    void loadColours(selected.id);
   }
 
   function submitRecord(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (
+      entity === "items" &&
+      !selected &&
+      sumDrafts(colours ?? []) > asNumber(form["opening_stock"])
+    )
+      return void toast.error("The colours add up to more than the opening stock.");
     saveRecord.mutate({ values: form, record: selected });
   }
 
@@ -1165,13 +1213,20 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
               onSubmit={submitRecord}
               className="flex-1 space-y-5 overflow-y-auto px-5 py-5 sm:px-7"
             >
-              {renderEntityForm(
-                entity,
-                form,
-                setField,
-                locationData,
-                selected !== null,
-                categories.data ?? [],
+              {renderEntityForm(entity, form, setField, locationData, selected !== null)}
+              {entity === "items" && colours && (
+                <ItemColourEditor
+                  drafts={colours}
+                  onChange={setColours}
+                  isNew={!selected}
+                  total={
+                    asNumber(form["opening_stock"]) +
+                    (selected
+                      ? asNumber(selected["current_stock"]) - asNumber(selected["opening_stock"])
+                      : 0)
+                  }
+                  onUseSum={(sum) => setField("opening_stock", String(sum))}
+                />
               )}
               {entity === "items" && <ItemValuePreview form={form} />}
               <div className="pb-6 pt-2">
@@ -1259,6 +1314,12 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
                       }
                     />
                   </div>
+                )}
+                {entity === "items" && (
+                  <ItemColourStock
+                    itemId={selected.id}
+                    total={asNumber(selected["current_stock"] ?? selected["opening_stock"])}
+                  />
                 )}
                 <div className="overflow-hidden rounded-xl border border-border">
                   {detailRows(entity, selected, cityNames, stateNames).map(([label, value]) => (
@@ -1370,7 +1431,6 @@ function renderEntityForm(
   setField: (key: string, value: string | boolean) => void,
   options: LocationOptions | undefined,
   editing: boolean,
-  savedCategories: ReadonlyArray<string> = [],
 ) {
   const textField = (
     key: string,
@@ -1476,70 +1536,11 @@ function renderEntityForm(
       <>
         <div className="grid gap-4 sm:grid-cols-2">
           {textField("name", { placeholder: "e.g. Red bead maala" })}
-          {(() => {
-            // Built-in categories, plus any you have added before, plus "add a new one".
-            const current = asText(form["category"]).trim();
-            const known = [
-              ...new Set([
-                ...STOCKBOOK_CATEGORIES,
-                ...savedCategories,
-                ...(current ? [current] : []),
-              ]),
-            ].sort((a, b) => a.localeCompare(b));
-            const adding = form["category_mode"] === "new";
-            return (
-              <div className="space-y-2" key="category">
-                <Label htmlFor="record-category">{fieldLabels["category"] ?? "Category"}</Label>
-                {adding ? (
-                  <div className="flex gap-2">
-                    <Input
-                      id="record-category"
-                      autoFocus
-                      required
-                      maxLength={40}
-                      placeholder="New category, e.g. Kalash"
-                      value={asText(form["category"])}
-                      onChange={(event) => setField("category", event.target.value)}
-                    />
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setField("category_mode", "");
-                        setField("category", "");
-                      }}
-                    >
-                      Cancel
-                    </Button>
-                  </div>
-                ) : (
-                  <Select
-                    value={current}
-                    onValueChange={(value) => {
-                      if (value === "__new") {
-                        setField("category_mode", "new");
-                        setField("category", "");
-                      } else setField("category", value);
-                    }}
-                    required
-                  >
-                    <SelectTrigger id="record-category" className="h-10">
-                      <SelectValue placeholder="Choose a category" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {known.map((category) => (
-                        <SelectItem key={category} value={category}>
-                          {category}
-                        </SelectItem>
-                      ))}
-                      <SelectItem value="__new">+ Add a new category</SelectItem>
-                    </SelectContent>
-                  </Select>
-                )}
-              </div>
-            );
-          })()}
+          <ItemOptionField
+            kind="category"
+            value={asText(form["category"])}
+            onChange={(value) => setField("category", value)}
+          />
         </div>
         <div className="rounded-xl border border-primary/15 bg-primary/5 p-3.5">
           <div className="flex gap-2.5">
@@ -1553,11 +1554,11 @@ function renderEntityForm(
           </div>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          {selectField(
-            "unit",
-            STOCKBOOK_UNITS.map((unit) => ({ value: unit, label: unit })),
-            "Choose a unit",
-          )}
+          <ItemOptionField
+            kind="unit"
+            value={asText(form["unit"])}
+            onChange={(value) => setField("unit", value)}
+          />
           {textField("opening_stock", {
             type: "number",
             min: "0",

@@ -1,3 +1,5 @@
+import type { ColourInputs } from "@/lib/stockbook-colours";
+
 export type AllocationMethod = "value" | "quantity" | "manual";
 export type PurchaseType = "indian" | "import";
 export type PurchaseLineInput = {
@@ -5,6 +7,8 @@ export type PurchaseLineInput = {
   quantity: number;
   rate: number;
   manual_extra: number;
+  /** How many of each colour, for items kept by colour. */
+  colours?: ColourInputs;
 };
 export const chargeFields = {
   indian: [

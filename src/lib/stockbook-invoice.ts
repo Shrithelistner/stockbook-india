@@ -2,6 +2,8 @@
 
 export type InvoiceLineInput = {
   item: string;
+  /** Small line under the item name, such as its colours. */
+  detail?: string;
   hsn: string;
   unit: string;
   quantity: number;

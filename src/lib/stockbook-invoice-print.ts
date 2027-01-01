@@ -1,5 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
 import { formatIndianNumber } from "@/lib/stockbook";
+import { colourText } from "@/lib/stockbook-colours";
 import { periodOf } from "@/lib/stockbook-analytics";
 import { invoiceModel } from "@/lib/stockbook-invoice";
 
@@ -29,6 +30,7 @@ type InvoiceLine = {
   item_name: string | null;
   item_unit: string | null;
   hsn_code: string | null;
+  colours?: unknown;
 };
 type InvoiceParty = {
   name?: string;
@@ -98,6 +100,7 @@ export async function printInvoice(entry: {
         };
         return {
           item: it?.name ?? "Item",
+          detail: colourText(l.colours),
           hsn: it?.hsn_code ?? "",
           unit: it?.unit ?? "",
           quantity: Number(l.quantity),
@@ -126,7 +129,7 @@ export async function printInvoice(entry: {
         (
           r,
           n,
-        ) => `<tr><td>${n + 1}</td><td>${esc(r.item)}</td>${model.withGst ? `<td>${esc(r.hsn)}</td>` : ""}
+        ) => `<tr><td>${n + 1}</td><td>${esc(r.item)}${r.detail ? `<div class=muted>${esc(r.detail)}</div>` : ""}</td>${model.withGst ? `<td>${esc(r.hsn)}</td>` : ""}
 <td class=n>${formatIndianNumber(r.quantity)} ${esc(r.unit)}</td><td class=n>${money(r.rate)}</td><td class=n>${money(r.taxable)}</td>
 ${model.withGst ? `<td class=n>${formatIndianNumber(r.gstRate)}%</td>${model.interstate ? `<td class=n>${money(r.igst)}</td>` : `<td class=n>${money(r.cgst)}</td><td class=n>${money(r.sgst)}</td>`}` : ""}
 <td class=n>${money(r.total)}</td></tr>`,

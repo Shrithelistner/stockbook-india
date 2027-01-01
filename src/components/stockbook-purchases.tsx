@@ -63,6 +63,14 @@ import {
   type PurchaseSearch,
   type PurchaseTotalsRow,
 } from "@/lib/stockbook-purchase-data";
+import { ColourSplit } from "@/components/stockbook-colours";
+import {
+  colourInputsOf,
+  colourText,
+  lineColoursOf,
+  readColourInputs,
+  type LineColour,
+} from "@/lib/stockbook-colours";
 import { canChangeEntry } from "@/lib/stockbook-entries";
 
 type Purchase = Tables<"purchase_summary">;
@@ -298,6 +306,8 @@ export function PurchasesPage({
   const [lines, setLines] = useState<PurchaseLineInput[]>([
     { item_id: "", quantity: 1, rate: 0, manual_extra: 0 },
   ]);
+  // Colours on the bill being edited, so one later removed from the item still shows.
+  const [savedColours, setSavedColours] = useState<LineColour[]>([]);
   const [lateCharges, setLateCharges] = useState<Record<string, number>>({});
   const [lateMethod, setLateMethod] = useState<AllocationMethod>("value");
   const [manual, setManual] = useState<Record<string, number>>({});
@@ -407,7 +417,7 @@ export function PurchasesPage({
       if (!preview) throw new Error(previewError);
       if (lines.some((l) => !l.item_id)) throw new Error("Choose an item for every line.");
       if (!supplier) throw new Error("Choose a supplier.");
-      const r = await supabase.rpc("stockbook_save_purchase", {
+      const r = await supabase.rpc("stockbook_save_purchase_colours", {
         p_id: editing?.id ?? (null as unknown as string),
         p_data: {
           purchase_date: date,
@@ -420,7 +430,11 @@ export function PurchasesPage({
           allocation_method: method,
           charges,
         },
-        p_lines: lines,
+        p_lines: lines.map((l, n) => {
+          const split = readColourInputs(l.colours ?? {}, l.quantity);
+          if ("error" in split) throw new Error(`${split.error} (line ${n + 1})`);
+          return { ...l, colours: split.colours };
+        }),
       });
       if (r.error) throw r.error;
       return r.data;
@@ -519,6 +533,7 @@ export function PurchasesPage({
       ),
   });
   function fresh() {
+    setSavedColours([]);
     setEditing(null);
     setType("indian");
     setCurrency("CNY");
@@ -572,14 +587,18 @@ export function PurchasesPage({
         quantity: l.quantity,
         rate: l.rate,
         manual_extra: l.allocated_extra,
+        colours: colourInputsOf(l.colours),
       })),
     );
+    setSavedColours(detail.data.lines.flatMap((l) => lineColoursOf(l.colours)));
     setSelected(null);
     setFormOpen(true);
   }
   function updateLine(n: number, key: keyof PurchaseLineInput, value: string | number) {
     setLines((prev) => prev.map((l, i) => (i === n ? { ...l, [key]: value } : l)));
   }
+  const patchLine = (n: number, patch: Partial<PurchaseLineInput>) =>
+    setLines((prev) => prev.map((l, i) => (i === n ? { ...l, ...patch } : l)));
   function openDetails(p: Purchase) {
     setSelected(p);
     setMode("details");
@@ -1012,7 +1031,7 @@ export function PurchasesPage({
                     <PurchasePicker
                       type="item"
                       value={l.item_id}
-                      onChange={(v) => updateLine(n, "item_id", v)}
+                      onChange={(v) => patchLine(n, { item_id: v, colours: {} })}
                       label={`Item ${n + 1}`}
                     />
                     <div className="mt-4 grid grid-cols-2 gap-4">
@@ -1038,6 +1057,17 @@ export function PurchasesPage({
                           onChange={(e) => updateLine(n, "rate", Number(e.target.value))}
                         />
                       </Field>
+                    </div>
+                    <div className="mt-4 empty:hidden">
+                      <ColourSplit
+                        itemId={l.item_id}
+                        value={l.colours ?? {}}
+                        quantity={l.quantity}
+                        saved={savedColours}
+                        onChange={(colours, sum) =>
+                          patchLine(n, { colours, ...(sum > 0 ? { quantity: sum } : {}) })
+                        }
+                      />
                     </div>
                     {method === "manual" && (
                       <div className="mt-4">
@@ -1227,6 +1257,9 @@ export function PurchasesPage({
                           {formatIndianNumber(l.quantity)} {l.unit} × {formatIndianNumber(l.rate)}{" "}
                           {active.currency}
                         </p>
+                        {colourText(l.colours) && (
+                          <p className="mt-1 text-xs">{colourText(l.colours)}</p>
+                        )}
                         <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
                           <p>Goods {formatRupees(l.base_amount)}</p>
                           <p>Initial extras {formatRupees(l.allocated_extra)}</p>

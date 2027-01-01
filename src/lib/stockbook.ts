@@ -11,7 +11,23 @@ export const STOCKBOOK_CATEGORIES = [
   "Other",
 ] as const;
 
-export type StockbookUnit = (typeof STOCKBOOK_UNITS)[number];
+/** Plurals for common units you may add yourself; any other unit is shown just as you typed it. */
+const UNIT_PLURALS: Record<string, string> = {
+  line: "lines",
+  box: "boxes",
+  roll: "rolls",
+  set: "sets",
+  pair: "pairs",
+  bag: "bags",
+  carton: "cartons",
+  bundle: "bundles",
+  strip: "strips",
+  string: "strings",
+  card: "cards",
+  metre: "metres",
+  meter: "meters",
+};
+
 export type StockbookEntity = "items" | "customers" | "suppliers" | "salesmen";
 
 export const ENTITY_LABELS: Record<
@@ -62,7 +78,7 @@ export function formatUnit(unit: string, quantity?: number): string {
   if (unit === "kg") return "kg";
   if (unit === "packet") return count === 1 ? "packet" : "packets";
   if (unit === "bunch") return count === 1 ? "bunch" : "bunches";
-  return unit;
+  return count === 1 ? unit : (UNIT_PLURALS[unit.toLowerCase()] ?? unit);
 }
 
 export function routeMeta(title: string, description: string) {

@@ -1,3 +1,5 @@
+import { readColourInputs, type ColourInputs } from "@/lib/stockbook-colours";
+
 export const entryKinds = [
   "sales",
   "purchases",
@@ -94,8 +96,14 @@ export function newBillNumber(date: string, random = Math.random()) {
   return `S-${d}${m}${y!.slice(2)}-${String(Math.floor(random * 9000) + 1000)}`;
 }
 
-/** gst: "" uses the item's GST rate; otherwise a GST % chosen for this line. */
-export type BillLine = { item: string; quantity: string; rate: string; gst?: string };
+/** colours: how many of each colour, for items kept by colour. gst: "" uses the item's GST rate; otherwise a GST % chosen for this line. */
+export type BillLine = {
+  item: string;
+  quantity: string;
+  rate: string;
+  gst?: string;
+  colours?: ColourInputs;
+};
 
 export const gstSlabs = ["0", "5", "12", "18", "28"] as const;
 
@@ -107,6 +115,7 @@ export function readBillLines(lines: ReadonlyArray<BillLine>) {
     rate: number;
     gst_rate_manual?: boolean;
     gst_rate?: number;
+    colours?: { id: string; qty: number }[];
   }[] = [];
   for (const [n, line] of lines.entries()) {
     const quantity = Number(line.quantity);
@@ -114,10 +123,20 @@ export function readBillLines(lines: ReadonlyArray<BillLine>) {
     if (!line.item) return { error: `Choose the item on line ${n + 1}.` };
     if (!(quantity > 0)) return { error: `Enter a quantity above 0 on line ${n + 1}.` };
     if (!(rate >= 0)) return { error: `Enter a rate on line ${n + 1}.` };
+    const colours = readColourInputs(line.colours ?? {}, quantity);
+    if ("error" in colours) return { error: `${colours.error} (line ${n + 1})` };
+    const split = line.colours ? { colours: colours.colours } : {};
     out.push(
       line.gst
-        ? { item_id: line.item, quantity, rate, gst_rate_manual: true, gst_rate: Number(line.gst) }
-        : { item_id: line.item, quantity, rate },
+        ? {
+            item_id: line.item,
+            quantity,
+            rate,
+            gst_rate_manual: true,
+            gst_rate: Number(line.gst),
+            ...split,
+          }
+        : { item_id: line.item, quantity, rate, ...split },
     );
   }
   if (!out.length) return { error: "Add at least one item." };

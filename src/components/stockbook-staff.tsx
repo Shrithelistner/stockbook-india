@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
+import { loadItemColours } from "@/lib/stockbook-colours";
 import { supabase } from "@/integrations/supabase/client";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,12 @@ export function StaffWorkspace() {
       if (r.error) throw r.error;
       return r.data;
     },
+  });
+  const stockIds = stock.data?.map((i) => i.id) ?? [];
+  const colours = useQuery({
+    queryKey: ["stockbook", "staff-item-colours", stockIds],
+    enabled: stockIds.length > 0,
+    queryFn: () => loadItemColours(stockIds),
   });
   const customers = useQuery({
     queryKey: ["stockbook", "staff-customers", q, page],
@@ -57,7 +64,17 @@ export function StaffWorkspace() {
           <h2 className="mb-4 font-bold">Stock quantities & value</h2>
           {stock.data?.map((item) => (
             <div key={item.id} className="flex justify-between gap-3 border-t py-3 text-sm">
-              <span>{item.name}</span>
+              <span>
+                {item.name}
+                {(colours.data?.get(item.id)?.length ?? 0) > 0 && (
+                  <span className="mt-1 block text-xs text-muted-foreground">
+                    {colours.data
+                      ?.get(item.id)
+                      ?.map((c) => `${c.name} ${formatIndianNumber(c.stock)}`)
+                      .join(", ")}
+                  </span>
+                )}
+              </span>
               <span className="shrink-0 font-semibold">
                 {formatIndianNumber(item.current_stock)} {item.unit}
                 <span className="mt-1 block text-xs font-normal text-muted-foreground">

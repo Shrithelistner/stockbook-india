@@ -57,6 +57,8 @@ import { fetchAllRows } from "@/lib/stockbook-fetch-all";
 import { customerActivity } from "@/lib/stockbook-sales-assist";
 import { printInvoice } from "@/lib/stockbook-invoice-print";
 import { billGstPreview } from "@/lib/stockbook-invoice";
+import { ColourSplit } from "@/components/stockbook-colours";
+import { colourInputsOf, colourText } from "@/lib/stockbook-colours";
 import { formatRupees, formatIndianNumber } from "@/lib/stockbook";
 import type { Tables } from "@/integrations/supabase/types";
 
@@ -247,6 +249,7 @@ export function EntriesPage({
                 ? "out"
                 : direction,
         notes,
+        colours: [],
         ...transportFields,
       };
       const rowsToSave: Record<string, unknown>[] = read.lines.map((l) => ({ ...base, ...l }));
@@ -358,6 +361,7 @@ export function EntriesPage({
         quantity: String(row?.quantity || 1),
         rate: row ? String(row.rate) : "",
         gst: row?.gst_rate_manual ? String(row.gst_rate) : "",
+        colours: colourInputsOf(row?.colours),
       },
     ]);
     setCustomer(row?.customer_id ?? "");
@@ -528,6 +532,9 @@ export function EntriesPage({
                     {own ? "Your entry" : "Workspace entry"} {row.deleted_at ? "· Deleted" : ""}
                   </p>
                   {entryNames(row) && <p className="mt-2 font-semibold">{entryNames(row)}</p>}
+                  {colourText(row.colours) && (
+                    <p className="mt-1 text-sm text-muted-foreground">{colourText(row.colours)}</p>
+                  )}
                   <p className={entryNames(row) ? "mt-1 text-sm" : "mt-2 font-semibold"}>
                     {row.notes || "No notes"}
                   </p>
@@ -881,7 +888,7 @@ export function EntriesPage({
                     type="item"
                     value={line.item}
                     selectedLabel={n === 0 ? editingNames?.item_name : undefined}
-                    onChange={(item) => updateLine(n, { item })}
+                    onChange={(item) => updateLine(n, { item, colours: {} })}
                   />
                   <div className="grid grid-cols-2 gap-4">
                     <div>
@@ -915,6 +922,15 @@ export function EntriesPage({
                       </div>
                     )}
                   </div>
+                  <ColourSplit
+                    itemId={line.item}
+                    value={line.colours ?? {}}
+                    quantity={Number(line.quantity || 0)}
+                    saved={editing?.colours}
+                    onChange={(colours, sum) =>
+                      updateLine(n, { colours, ...(sum > 0 ? { quantity: String(sum) } : {}) })
+                    }
+                  />
                   {withGst &&
                     (kind === "sales" || (kind === "returns" && party === "customer")) && (
                       <div>

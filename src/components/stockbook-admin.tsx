@@ -270,7 +270,10 @@ export function CompanySettingsPage() {
     },
   });
   const save = useMutation({
-    mutationFn: async (data: Omit<Tables<"company_settings">, "updated_at">) => {
+    mutationFn: async (
+      // Units and categories are kept on the item form, so this page leaves them alone.
+      data: Omit<Tables<"company_settings">, "updated_at" | "item_units" | "item_categories">,
+    ) => {
       const result = await supabase
         .from("company_settings")
         .upsert({ ...data, updated_at: new Date().toISOString() });
