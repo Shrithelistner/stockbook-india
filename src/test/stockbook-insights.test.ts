@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  addDays,
   buyersOf,
+  firstStocked,
   itemMargins,
   lastYear,
   newStockMessage,
@@ -229,10 +231,15 @@ describe("reorder list", () => {
       landed: 6000,
     },
   ];
+  // Records go back far enough to judge speed and season.
+  const old = [
+    e({ id: "o1", kind: "sales", quantity: 1, entry_date: "2026-06-01" }),
+    e({ id: "o2", kind: "sales", item_id: "toran", quantity: 1, entry_date: "2026-06-01" }),
+  ];
   it("orders enough for the coming days from recent speed, less stock", () => {
     // 90 dozen in the last 90 days = 1 a day; keep 30 + 15 days = 45; have 20 → order 25.
     const rows = reorderPlan(
-      [e({ id: "1", kind: "sales", quantity: 90, entry_date: "2027-11-20" })],
+      [...old, e({ id: "1", kind: "sales", quantity: 90, entry_date: "2027-11-20" })],
       stock,
       bought,
       "2027-12-01",
@@ -255,6 +262,7 @@ describe("reorder list", () => {
   it("raises the order when last year this season was busier", () => {
     const rows = reorderPlan(
       [
+        ...old,
         e({ id: "1", kind: "sales", quantity: 90, entry_date: "2027-11-20" }),
         // last year: 90 in the 90 days before, then 90 in the next 45 days (2x speed)
         e({ id: "2", kind: "sales", quantity: 90, entry_date: "2026-10-01" }),
@@ -286,7 +294,7 @@ describe("reorder list", () => {
   });
   it("uses each supplier's own delivery days", () => {
     const rows = reorderPlan(
-      [e({ id: "1", kind: "sales", quantity: 90, entry_date: "2027-11-20" })],
+      [...old, e({ id: "1", kind: "sales", quantity: 90, entry_date: "2027-11-20" })],
       stock,
       bought,
       "2027-12-01",
@@ -295,5 +303,91 @@ describe("reorder list", () => {
     );
     // 1 a day × (30 + 60) = 90, less 20 in stock
     expect(rows[0]).toMatchObject({ leadDays: 60, order: 70 });
+  });
+
+  const daily = (from: string, to: string) => {
+    const rows = [];
+    for (let d = from; d <= to; d = addDays(d, 1))
+      rows.push(e({ id: d, kind: "sales", quantity: 10, entry_date: d }));
+    return rows;
+  };
+  const have = (n: number) => [{ ...stock[0]!, current_stock: n }];
+  const order = (entries: ReturnType<typeof daily>, n: number, since?: Map<string, string>) =>
+    reorderPlan(entries, have(n), [], "2027-12-01", 30, 15, since)[0];
+
+  it("judges speed on the days recorded when there are fewer than 90", () => {
+    // 10 a day for 20 days: 45 days need 450, less 50 in stock.
+    expect(order(daily("2027-11-12", "2027-12-01"), 50)).toMatchObject({
+      perMonth: 300,
+      order: 400,
+    });
+    // In stock for 90+ days but sold only lately: that really is a slower item.
+    expect(
+      order([...old, ...daily("2027-11-12", "2027-12-01")], 50, new Map([["maala", "2027-06-01"]])),
+    ).toMatchObject({ expected: 100, order: 50 });
+    // One big bill today is not a daily habit: 140 over 14 days = 10 a day.
+    expect(
+      order([e({ id: "1", kind: "sales", quantity: 140, entry_date: "2027-12-01" })], 0),
+    ).toMatchObject({ order: 450 });
+  });
+  it("ignores the season when last year's records had only just begun", () => {
+    expect(order(daily("2026-11-21", "2027-12-01"), 50)).toMatchObject({
+      seasonPct: null,
+      order: 400,
+    });
+    expect(order(daily("2026-06-01", "2027-12-01"), 50)).toMatchObject({
+      seasonPct: 0,
+      order: 400,
+    });
+  });
+  it("does not order one extra from rounding", () => {
+    const sale = e({ id: "1", kind: "sales", quantity: 29, entry_date: "2027-11-20" });
+    expect(reorderPlan([...old, sale], have(0), [], "2027-12-01", 90, 0)[0]!.order).toBe(29);
+  });
+});
+
+describe("first day in stock", () => {
+  it("uses the first entry or purchase, and the day added only with opening stock", () => {
+    const first = firstStocked(
+      [e({ id: "1", kind: "sales", entry_date: "2027-03-05" })],
+      [{ item_id: "maala", date: "2027-03-01" }],
+      [
+        { id: "maala", opening_stock: 0, created_at: "2027-01-01T06:00:00Z" },
+        { id: "toran", opening_stock: 5, created_at: "2027-01-01T20:00:00Z" },
+      ],
+    );
+    expect([...first]).toEqual([
+      ["maala", "2027-03-01"],
+      ["toran", "2027-01-02"],
+    ]);
+  });
+  it("keeps goods that just arrived out of slow-moving stock", () => {
+    const names = (since: string) =>
+      slowMoving([], [stock[0]!], "2027-03-10", 60, new Map([["maala", since]])).map((r) => r.name);
+    expect(names("2027-03-09")).toEqual([]);
+    expect(names("2027-01-09")).toEqual(["Maala"]);
+  });
+});
+
+describe("margins with no cost entered", () => {
+  it("says the cost is missing instead of 100%, and lists it first", () => {
+    const sale = (id: string, item_id: string) =>
+      e({ id, item_id, kind: "sales", quantity: 1, total_amount: 100, entry_date: "2026-12-01" });
+    const rows = itemMargins(
+      [sale("1", "maala"), sale("2", "maala"), sale("3", "toran"), sale("4", "ghanti")],
+      new Map([
+        ["1", 60],
+        ["2", 0],
+        ["3", 0],
+        ["4", 0],
+      ]),
+      stock.map((s) => (s.id === "maala" ? s : { ...s, average_cost: 0 })),
+      "2026-10-01",
+    );
+    expect(rows.map((r) => [r.name, r.marginPct, r.marginNowPct])).toEqual([
+      ["Toran", null, null],
+      ["Ghanti", null, null],
+      ["Maala", 40, 40],
+    ]);
   });
 });

@@ -21,6 +21,7 @@ import { periodOf, toCsv } from "@/lib/stockbook-analytics";
 import { indiaToday } from "@/lib/stockbook-entries";
 import {
   addDays,
+  firstStocked,
   itemMargins,
   lastYear,
   purchasePlanner,
@@ -140,7 +141,7 @@ export function StockInsightsPage() {
   const stock = useQuery({ queryKey: ["stockbook", "stock-count-items"], queryFn: loadStock });
   const today = indiaToday();
 
-  // Purchase planner period: defaults to this month, one year ago.
+  // Purchase planner period: defaults to what is left of this month, one year ago.
   const [mode, setMode] = useState<"month" | "next30" | "next60" | "custom">("month");
   const monthStart = `${today.slice(0, 8)}01`;
   const monthEnd = addDays(`${addDays(monthStart, 32).slice(0, 8)}01`, -1);
@@ -148,11 +149,11 @@ export function StockInsightsPage() {
   const [customTo, setCustomTo] = useState(lastYear(monthEnd));
   const period =
     mode === "month"
-      ? { from: lastYear(monthStart), to: lastYear(monthEnd) }
+      ? { from: lastYear(today), to: lastYear(monthEnd) }
       : mode === "next30"
-        ? { from: lastYear(today), to: lastYear(addDays(today, 30)) }
+        ? { from: lastYear(today), to: lastYear(addDays(today, 29)) }
         : mode === "next60"
-          ? { from: lastYear(today), to: lastYear(addDays(today, 60)) }
+          ? { from: lastYear(today), to: lastYear(addDays(today, 59)) }
           : { from: customFrom, to: customTo };
   const [slowDays, setSlowDays] = useState("60");
   const [marginDays, setMarginDays] = useState("90");
@@ -199,6 +200,10 @@ export function StockInsightsPage() {
       ];
     });
   }, [data]);
+  const stockedSince = useMemo(
+    () => (data ? firstStocked(data.entries, bought, data.itemOpenings) : new Map()),
+    [data, bought],
+  );
   const reorder = useMemo(
     () =>
       data && stock.data
@@ -211,11 +216,12 @@ export function StockInsightsPage() {
             (supplier) =>
               (supplier ? reorderSettings.lead[supplier] : undefined) ??
               reorderSettings.default_lead,
+            stockedSince,
           )
         : [],
     // reorderSettings is rebuilt each render; settingsKey changes only when the values do.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [data, stock.data, bought, today, settingsKey],
+    [data, stock.data, bought, stockedSince, today, settingsKey],
   );
   const bySupplier = useMemo(() => {
     const groups = new Map<string, typeof reorder>();
@@ -231,8 +237,11 @@ export function StockInsightsPage() {
     [data, stock.data, period.from, period.to],
   );
   const slow = useMemo(
-    () => (data && stock.data ? slowMoving(data.entries, stock.data, today, Number(slowDays)) : []),
-    [data, stock.data, today, slowDays],
+    () =>
+      data && stock.data
+        ? slowMoving(data.entries, stock.data, today, Number(slowDays), stockedSince)
+        : [],
+    [data, stock.data, today, slowDays, stockedSince],
   );
   const margins = useMemo(
     () =>
@@ -275,10 +284,11 @@ export function StockInsightsPage() {
         <TabsContent value="reorder" className="mt-4 space-y-4">
           <p className="max-w-3xl text-sm text-muted-foreground">
             What to order now, judged from your sales. The app takes how fast each item sold in the
-            last 3 months and adjusts for the season using last year (for example a busier Diwali
-            month). It then covers the days you choose plus the supplier&apos;s delivery time, less
-            the stock you have. Check the quantities and change them if you know better. Set each
-            supplier&apos;s delivery days next to their name; the rest use the usual delivery days.
+            last 3 months (or since you started selling it, if that is later) and adjusts for the
+            season using last year (for example a busier Diwali month). It then covers the days you
+            choose plus the supplier&apos;s delivery time, less the stock you have. Check the
+            quantities and change them if you know better. Set each supplier&apos;s delivery days
+            next to their name; the rest use the usual delivery days.
           </p>
           <div className="flex flex-wrap items-end gap-3">
             <DaysBox
@@ -439,7 +449,7 @@ export function StockInsightsPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="month">This month, last year</SelectItem>
+                  <SelectItem value="month">Rest of this month, last year</SelectItem>
                   <SelectItem value="next30">Next 30 days, last year</SelectItem>
                   <SelectItem value="next60">Next 60 days, last year</SelectItem>
                   <SelectItem value="custom">Choose dates</SelectItem>
@@ -565,7 +575,9 @@ export function StockInsightsPage() {
             <p className="max-w-xl text-sm text-muted-foreground">
               Average selling rate against cost, for sales in the chosen period. Red rows are below
               your minimum margin, either at the cost when sold or at today&apos;s cost. Raise the
-              rate, or find a cheaper supplier.
+              rate, or find a cheaper supplier. &quot;No cost&quot; means the item&apos;s cost is
+              not entered, so its margin cannot be worked out. Discounts given on payments are not
+              counted here.
             </p>
             <div className="space-y-1">
               <Label className="text-xs">Sales in the last</Label>
@@ -610,12 +622,19 @@ export function StockInsightsPage() {
               r.name,
               `${formatIndianNumber(r.qty)} ${r.unit}`,
               formatExact(r.avgRate),
-              formatExact(r.avgCost),
-              `${formatIndianNumber(r.marginPct)}%`,
-              formatExact(r.currentCost),
-              `${formatIndianNumber(r.marginNowPct)}%`,
+              r.marginPct === null ? "No cost" : formatExact(r.avgCost),
+              r.marginPct === null ? "—" : `${formatIndianNumber(r.marginPct)}%`,
+              r.marginNowPct === null ? "No cost" : formatExact(r.currentCost),
+              r.marginNowPct === null ? "—" : `${formatIndianNumber(r.marginNowPct)}%`,
             ])}
-            highlight={(n) => Math.min(margins[n]!.marginPct, margins[n]!.marginNowPct) < lowLimit}
+            highlight={(n) => {
+              const { marginPct, marginNowPct } = margins[n]!;
+              return (
+                marginPct === null ||
+                marginNowPct === null ||
+                Math.min(marginPct, marginNowPct) < lowLimit
+              );
+            }}
           />
         </TabsContent>
       </Tabs>

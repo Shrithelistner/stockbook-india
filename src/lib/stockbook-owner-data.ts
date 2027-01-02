@@ -105,8 +105,8 @@ export async function loadOwnerData() {
     ),
     supabase.from("company_settings").select("state_id").maybeSingle(),
     // For the cost of each sale. Deleted items stay in, because their old sales still count.
-    fetchAllRows<{ id: string; opening_stock: number }>((from, to) =>
-      supabase.from("items").select("id,opening_stock").order("id").range(from, to),
+    fetchAllRows<{ id: string; opening_stock: number; created_at: string }>((from, to) =>
+      supabase.from("items").select("id,opening_stock,created_at").order("id").range(from, to),
     ),
     fetchAllRows<{ item_id: string; opening_cost: number }>((from, to) =>
       supabase.from("item_costs").select("item_id,opening_cost").order("item_id").range(from, to),
@@ -150,6 +150,7 @@ export async function loadOwnerData() {
     companyStateId: company.data?.state_id ?? null,
     purchases,
     purchaseLines,
+    itemOpenings,
   };
 }
 

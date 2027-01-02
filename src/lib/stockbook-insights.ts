@@ -2,7 +2,7 @@
  * Owner insights to sell more and lose less, worked out from entries already in the app.
  * All dates are India dates (YYYY-MM-DD); quantities are in each item's own unit.
  */
-import { entryDay, type AnalyticsEntry } from "@/lib/stockbook-analytics";
+import { entryDay, istDate, type AnalyticsEntry } from "@/lib/stockbook-analytics";
 import { daysBetween } from "@/lib/stockbook-sales-assist";
 
 type Entry = AnalyticsEntry & { rate?: number };
@@ -24,6 +24,26 @@ export function lastYear(date: string) {
 
 export function addDays(date: string, days: number) {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/**
+ * The day each item was first in stock: its first entry or purchase in the app, or the day it was
+ * added if it was added with opening stock.
+ */
+export function firstStocked(
+  entries: ReadonlyArray<Entry>,
+  bought: ReadonlyArray<Pick<BoughtLine, "item_id" | "date">>,
+  openings: ReadonlyArray<{ id: string; opening_stock: number; created_at: string }>,
+): Map<string, string> {
+  const first = new Map<string, string>();
+  const seen = (id: string, day: string) => {
+    const known = first.get(id);
+    if (day && (!known || day < known)) first.set(id, day);
+  };
+  for (const e of entries) if (e.item_id) seen(e.item_id, entryDay(e));
+  for (const b of bought) seen(b.item_id, b.date);
+  for (const o of openings) if (Number(o.opening_stock) > 0) seen(o.id, istDate(o.created_at));
+  return first;
 }
 
 export type PlannerRow = {
@@ -91,12 +111,16 @@ export type SlowRow = {
   daysSince: number | null;
 };
 
-/** Items with stock but no sale for `days` days (or never sold), biggest money stuck first. */
+/**
+ * Items with stock but no sale for `days` days, biggest money stuck first. An item never sold
+ * counts from the day it was first in stock, so goods that just arrived are not called slow.
+ */
 export function slowMoving(
   entries: ReadonlyArray<Entry>,
   stock: ReadonlyArray<StockRow>,
   today: string,
   days: number,
+  stockedSince: ReadonlyMap<string, string> = new Map(),
 ): SlowRow[] {
   const last = new Map<string, string>();
   for (const e of entries) {
@@ -118,7 +142,11 @@ export function slowMoving(
         daysSince: lastSale ? daysBetween(lastSale, today) : null,
       };
     })
-    .filter((r) => r.daysSince === null || r.daysSince >= days)
+    .filter((r) => {
+      if (r.daysSince !== null) return r.daysSince >= days;
+      const since = stockedSince.get(r.item_id);
+      return !since || daysBetween(since, today) >= days;
+    })
     .sort((a, b) => b.value - a.value);
 }
 
@@ -129,15 +157,17 @@ export type MarginRow = {
   qty: number;
   avgRate: number;
   avgCost: number;
-  marginPct: number;
+  /** Null when the cost is not known, so it is never shown as a 100% margin. */
+  marginPct: number | null;
   currentCost: number;
-  /** Margin if sold at the recent average rate against today's average cost. */
-  marginNowPct: number;
+  /** Margin if sold at the recent average rate against today's average cost. Null as above. */
+  marginNowPct: number | null;
 };
 
 /**
  * Margin per item over recent sales (from `from`): average selling rate against the cost of
- * each sale, and against today's cost. Lowest margin first.
+ * each sale, and against today's cost. Sales with no known cost are left out of the margin.
+ * Items with a cost missing come first, then the lowest margin.
  */
 export function itemMargins(
   entries: ReadonlyArray<Entry>,
@@ -145,24 +175,31 @@ export function itemMargins(
   stock: ReadonlyArray<StockRow>,
   from: string,
 ): MarginRow[] {
-  const agg = new Map<string, { qty: number; value: number; cost: number }>();
+  type Sums = { qty: number; value: number; costedQty: number; costedValue: number; cost: number };
+  const agg = new Map<string, Sums>();
   for (const e of entries) {
     if (e.kind !== "sales" || !e.item_id || entryDay(e) < from) continue;
     const unit = saleUnitCost.get(e.id);
     if (unit === undefined) continue;
-    const a = agg.get(e.item_id) ?? { qty: 0, value: 0, cost: 0 };
+    const a = agg.get(e.item_id) ?? { qty: 0, value: 0, costedQty: 0, costedValue: 0, cost: 0 };
     a.qty += Number(e.quantity);
     a.value += Number(e.total_amount ?? 0);
-    a.cost += unit * Number(e.quantity);
+    if (unit > 0) {
+      a.costedQty += Number(e.quantity);
+      a.costedValue += Number(e.total_amount ?? 0);
+      a.cost += unit * Number(e.quantity);
+    }
     agg.set(e.item_id, a);
   }
-  const pct = (rate: number, cost: number) => (rate > 0 ? r2(((rate - cost) / rate) * 100) : 0);
+  const pct = (rate: number, cost: number) =>
+    cost > 0 ? (rate > 0 ? r2(((rate - cost) / rate) * 100) : 0) : null;
+  const lowest = (r: MarginRow) => Math.min(r.marginPct ?? -Infinity, r.marginNowPct ?? -Infinity);
   return stock
     .filter((s) => agg.has(s.id))
     .map((s) => {
       const a = agg.get(s.id)!;
       const avgRate = a.qty ? a.value / a.qty : 0;
-      const avgCost = a.qty ? a.cost / a.qty : 0;
+      const avgCost = a.costedQty ? a.cost / a.costedQty : 0;
       return {
         item_id: s.id,
         name: s.name,
@@ -170,12 +207,16 @@ export function itemMargins(
         qty: r2(a.qty),
         avgRate: r2(avgRate),
         avgCost: r2(avgCost),
-        marginPct: pct(avgRate, avgCost),
+        marginPct: pct(a.costedQty ? a.costedValue / a.costedQty : 0, avgCost),
         currentCost: r2(Number(s.average_cost)),
         marginNowPct: pct(avgRate, Number(s.average_cost)),
       };
     })
-    .sort((a, b) => Math.min(a.marginPct, a.marginNowPct) - Math.min(b.marginPct, b.marginNowPct));
+    .sort((a, b) => {
+      const x = lowest(a);
+      const y = lowest(b);
+      return x === y ? 0 : x - y; // two missing costs are equal; -Infinity minus itself is not a number
+    });
 }
 
 export type OfferRow = {
@@ -342,10 +383,14 @@ export type ReorderRow = {
   value: number;
 };
 
+const MIN_SPEED_DAYS = 14;
+
 /**
  * What to order now, judged from past sales.
- * Speed = net quantity sold in the last 90 days. Season = how last year's same coming period
- * compared with the 90 days before it (kept between half and 3 times). An item that sold
+ * Speed = net quantity sold in the last 90 days, per day. An item (or an app) with fewer days of
+ * records uses the days it has, but at least MIN_SPEED_DAYS so one big bill does not look like a
+ * daily habit. Season = how last year's same coming period compared with the 90 days before it
+ * (kept between half and 3 times), only if the records cover all of those 90 days. An item that sold
  * nothing lately but sold in this season last year uses last year's quantity.
  * Need = speed × season × (days of stock to keep + days the supplier takes); order = need − stock.
  */
@@ -357,15 +402,19 @@ export function reorderPlan(
   coverDays: number,
   /** Days to delivery: one number, or per supplier (null = no supplier yet). */
   leadDays: number | ((supplierId: string | null) => number),
+  stockedSince: ReadonlyMap<string, string> = firstStocked(entries, bought, []),
 ): ReorderRow[] {
   const ly = lastYear(today);
+  let firstSale = today; // when sales began in the app
   const sold = new Map<string, Array<[string, number]>>();
   for (const e of entries) {
     if (!e.item_id || e.is_opening) continue;
     const sign = e.kind === "sales" ? 1 : e.kind === "returns" && e.direction === "in" ? -1 : 0;
     if (!sign) continue;
     const list = sold.get(e.item_id) ?? [];
-    list.push([entryDay(e), sign * Number(e.quantity)]);
+    const day = entryDay(e);
+    if (sign > 0 && day < firstSale) firstSale = day;
+    list.push([day, sign * Number(e.quantity)]);
     sold.set(e.item_id, list);
   }
   const lastBuy = new Map<string, BoughtLine>();
@@ -382,16 +431,19 @@ export function reorderPlan(
       const lead = Math.max(0, typeof leadDays === "number" ? leadDays : leadDays(supplierId));
       const horizon = Math.max(1, coverDays + lead);
       const list = sold.get(s.id) ?? [];
+      const stocked = stockedSince.get(s.id) ?? firstSale;
+      const recordsFrom = stocked > firstSale ? stocked : firstSale;
+      const speedDays = Math.min(90, Math.max(MIN_SPEED_DAYS, daysBetween(recordsFrom, today) + 1));
       const recent = Math.max(0, sum(list, addDays(today, -89), today));
       const lyPrior = sum(list, addDays(ly, -90), addDays(ly, -1));
       const lyNext = sum(list, ly, addDays(ly, horizon - 1));
       let season: number | null = null;
-      if (lyPrior > 0 && lyNext > 0)
+      if (lyPrior > 0 && lyNext > 0 && recordsFrom <= addDays(ly, -90))
         season = Math.min(3, Math.max(0.5, lyNext / horizon / (lyPrior / 90)));
-      let expected = (recent / 90) * horizon * (season ?? 1);
+      let expected = (recent / speedDays) * horizon * (season ?? 1);
       if (recent === 0 && lyNext > 0) expected = lyNext;
       const have = Math.max(0, Number(s.current_stock));
-      const order = Math.max(0, Math.ceil(expected - have));
+      const order = Math.max(0, Math.ceil(Math.round((expected - have) * 1e6) / 1e6));
       const landedCost =
         last && last.quantity > 0 ? last.landed / last.quantity : Number(s.average_cost);
       return {
@@ -399,7 +451,7 @@ export function reorderPlan(
         name: s.name,
         unit: s.unit,
         stock: Number(s.current_stock),
-        perMonth: r2((recent / 90) * 30),
+        perMonth: r2((recent / speedDays) * 30),
         seasonPct: season === null ? null : Math.round((season - 1) * 100),
         expected: r2(expected),
         order,
