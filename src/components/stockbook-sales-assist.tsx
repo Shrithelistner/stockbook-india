@@ -241,7 +241,7 @@ export function SalesAssistPage() {
       </div>
 
       <Tabs defaultValue="call">
-        <TabsList className="flex-wrap">
+        <TabsList className="h-auto flex-wrap">
           <TabsTrigger value="call">To call today ({toCall.length})</TabsTrigger>
           <TabsTrigger value="payments">Overdue bills ({dues.length})</TabsTrigger>
           <TabsTrigger value="all">All customers ({matches.length})</TabsTrigger>

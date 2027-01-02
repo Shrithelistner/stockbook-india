@@ -274,7 +274,7 @@ export function StockInsightsPage() {
         </p>
       </header>
       <Tabs defaultValue="reorder">
-        <TabsList className="flex-wrap">
+        <TabsList className="h-auto flex-wrap">
           <TabsTrigger value="reorder">Reorder list</TabsTrigger>
           <TabsTrigger value="planner">Purchase planner</TabsTrigger>
           <TabsTrigger value="slow">Slow-moving stock</TabsTrigger>

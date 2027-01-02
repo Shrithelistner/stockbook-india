@@ -134,7 +134,7 @@ export type BillLine = {
   key?: string;
 };
 
-export const gstSlabs = ["0", "5", "12", "18", "28"] as const;
+export const gstSlabs = ["0", "3", "5", "12", "18", "28", "40"] as const;
 
 /** Checks bill lines and returns them as numbers, or an error message in plain words. */
 export function readBillLines(lines: ReadonlyArray<BillLine>) {

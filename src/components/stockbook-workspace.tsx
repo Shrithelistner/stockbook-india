@@ -78,6 +78,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { gstSlabs } from "@/lib/stockbook-entries";
 import { saveProblem } from "@/lib/stockbook-save-problem";
 import { contactText } from "@/lib/stockbook-contacts";
 import { useOwnerUnlocked } from "@/hooks/use-owner-unlocked";
@@ -1714,7 +1715,7 @@ function renderEntityForm(
                 <SelectValue placeholder="Loading…" />
               </SelectTrigger>
               <SelectContent>
-                {["0", "5", "12", "18", "28"].map((r) => (
+                {gstSlabs.map((r) => (
                   <SelectItem key={r} value={r}>
                     {r === "0" ? "No GST (0%)" : `${r}%`}
                   </SelectItem>

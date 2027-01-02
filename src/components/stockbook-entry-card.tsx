@@ -231,7 +231,9 @@ function SingleCard(props: CardProps) {
               row.names?.salesman_name,
               isMoneyOnly(row.kind as EntryKind)
                 ? moneyEffect(row)
-                : `${formatIndianNumber(row.quantity)} ${unit ?? "units"} · ${formatRupees(row.rate)} per ${unit ?? "unit"}`,
+                : row.kind === "adjustments"
+                  ? `${formatIndianNumber(row.quantity)} ${unit ?? "units"} ${row.direction === "in" ? "added to stock" : "taken out of stock"}`
+                  : `${formatIndianNumber(row.quantity)} ${unit ?? "units"} · ${formatRupees(row.rate)} per ${unit ?? "unit"}`,
             ]
               .filter(Boolean)
               .join(" · ")}
@@ -248,9 +250,11 @@ function SingleCard(props: CardProps) {
             </p>
           )}
         </div>
-        <span className="shrink-0 font-display text-lg font-bold tabular-nums">
-          {formatRupees(entryAmount(row))}
-        </span>
+        {row.kind !== "adjustments" && (
+          <span className="shrink-0 font-display text-lg font-bold tabular-nums">
+            {formatRupees(entryAmount(row))}
+          </span>
+        )}
       </div>
       <Actions {...props} />
     </section>

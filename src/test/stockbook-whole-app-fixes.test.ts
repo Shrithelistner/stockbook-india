@@ -7,7 +7,7 @@ import {
   withEmptyPeriods,
   type AnalyticsEntry,
 } from "@/lib/stockbook-analytics";
-import { entryRow } from "@/lib/stockbook-entries";
+import { entryRow, gstSlabs } from "@/lib/stockbook-entries";
 import { saveProblem } from "@/lib/stockbook-save-problem";
 import { formatIndianNumber, formatRupees } from "@/lib/stockbook";
 
@@ -76,5 +76,13 @@ describe("wording and numbers", () => {
     expect(saveProblem(twice, "customers", "customer")).toContain("name and phone number");
     expect(saveProblem(twice, "items", "item")).toBe("There is already an item with this name.");
     expect(saveProblem({ message: "No internet" }, "items", "item")).toBe("No internet");
+  });
+});
+
+describe("GST rates offered", () => {
+  it("includes 3% and 40%, and only rates the database accepts", () => {
+    expect(gstSlabs).toEqual(expect.arrayContaining(["3", "40"]));
+    const accepted = ["0", "0.25", "3", "5", "12", "18", "28", "40"];
+    expect(gstSlabs.every((r) => accepted.includes(r))).toBe(true);
   });
 });
