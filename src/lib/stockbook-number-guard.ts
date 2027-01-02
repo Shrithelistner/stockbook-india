@@ -12,14 +12,20 @@ export function guardNumberBoxes(doc: Document = document) {
   const onWheel = () => {
     if (isNumberBox(doc.activeElement)) doc.activeElement.blur();
   };
+  // A box that starts at 0 is replaced by what you type, so 25 never becomes 250 or 025.
+  const onClick = (event: MouseEvent) => {
+    if (isNumberBox(event.target) && event.target.value === "0") event.target.select();
+  };
   const onKeyDown = (event: KeyboardEvent) => {
     if ((event.key === "ArrowUp" || event.key === "ArrowDown") && isNumberBox(event.target))
       event.preventDefault();
   };
   doc.addEventListener("wheel", onWheel, { capture: true, passive: true });
   doc.addEventListener("keydown", onKeyDown, { capture: true });
+  doc.addEventListener("click", onClick);
   return () => {
     doc.removeEventListener("wheel", onWheel, { capture: true });
     doc.removeEventListener("keydown", onKeyDown, { capture: true });
+    doc.removeEventListener("click", onClick);
   };
 }

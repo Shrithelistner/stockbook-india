@@ -280,7 +280,7 @@ export function CompanySettingsPage() {
       if (result.error) throw result.error;
     },
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "company"] });
+      await queryClient.invalidateQueries({ queryKey: ["stockbook"] });
       toast.success("Company settings saved.");
     },
     onError: (e) => toast.error(e.message),

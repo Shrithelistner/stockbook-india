@@ -33,6 +33,7 @@ import {
   entryDay,
   periodOf,
   summarise,
+  withEmptyPeriods,
   toCsv,
   type Grain,
   type ProfitLine,
@@ -114,8 +115,8 @@ const byName = (a: { label: string }, b: { label: string }) => a.label.localeCom
 
 /** Labels each profit line with names, so it can be filtered and grouped. */
 function describe(data: OwnerData, line: ProfitLine) {
-  const customer = line.customer_id ? data.customers.get(line.customer_id) : undefined;
-  const item = line.item_id ? data.items.get(line.item_id) : undefined;
+  const customer = line.customer_id ? data.allCustomers.get(line.customer_id) : undefined;
+  const item = line.item_id ? data.allItems.get(line.item_id) : undefined;
   return {
     customer: { key: line.customer_id ?? "-", label: customer?.name ?? "Unknown customer" },
     item: { key: line.item_id ?? "-", label: item?.name ?? "Unknown item" },
@@ -156,25 +157,31 @@ export function AnalyticsPage() {
   );
   const fyOptions = useMemo(() => {
     const years = new Map<string, string>();
-    for (const l of lines) {
-      const y = financialYear(l.date);
+    const dates = [
+      ...(data?.entries ?? []).map(entryDay),
+      ...(data?.purchases ?? []).flatMap((p) => p.purchase_date ?? []),
+    ];
+    for (const date of dates) {
+      const y = financialYear(date);
       years.set(String(y.start), y.label);
     }
     return [...years]
       .map(([value, label]) => ({ value, label }))
       .sort((a, b) => b.value.localeCompare(a.value));
-  }, [lines]);
+  }, [data]);
 
   const options = useMemo(() => {
     if (!data) return null;
     const list = (m: Map<string, string>) =>
       [...m].map(([value, label]) => ({ value, label })).sort(byName);
     return {
-      customer: list(new Map([...data.customers.values()].map((c) => [c.id, c.name]))),
-      item: list(new Map([...data.items.values()].map((i) => [i.id, i.name]))),
+      customer: list(new Map([...data.allCustomers.values()].map((c) => [c.id, c.name]))),
+      item: list(new Map([...data.allItems.values()].map((i) => [i.id, i.name]))),
       category: list(
         new Map(
-          [...data.items.values()].filter((i) => i.category).map((i) => [i.category, i.category]),
+          [...data.allItems.values()]
+            .filter((i) => i.category)
+            .map((i) => [i.category, i.category]),
         ),
       ),
       city: list(data.cities),
@@ -195,7 +202,6 @@ export function AnalyticsPage() {
         (k) => filters[k] === ALL || d[k].key === filters[k],
       );
     });
-    const periods = summarise(kept, (l) => periodOf(l.date, grain));
     const groups = summarise(kept, (l) => describe(data, l)[groupBy]).sort(
       (a, b) => b.profit - a.profit,
     );
@@ -205,15 +211,18 @@ export function AnalyticsPage() {
     const keptCustomers = new Set(kept.map((l) => l.customer_id));
     const collected = new Map<string, number>();
     const purchased = new Map<string, number>();
+    const moneyPeriods = new Map<string, { key: string; label: string }>();
     let collectedTotal = 0;
     let purchasedTotal = 0;
     let badDebts = 0;
     for (const e of data.entries) {
       const date = entryDay(e);
       if (!inYear(date)) continue;
-      const key = periodOf(date, grain).key;
+      const entryPeriod = periodOf(date, grain);
+      const key = entryPeriod.key;
       if (e.kind === "payments" && e.direction === "in" && e.customer_id) {
         if (dimensionFiltered && !keptCustomers.has(e.customer_id)) continue;
+        moneyPeriods.set(key, entryPeriod);
         collected.set(key, (collected.get(key) ?? 0) + Number(e.payment_amount));
         collectedTotal += Number(e.payment_amount);
       }
@@ -222,6 +231,7 @@ export function AnalyticsPage() {
           badDebts += Number(e.payment_amount);
       }
       if (e.kind === "purchases" && !dimensionFiltered) {
+        moneyPeriods.set(key, entryPeriod);
         purchased.set(key, (purchased.get(key) ?? 0) + Number(e.total_amount ?? 0));
         purchasedTotal += Number(e.total_amount ?? 0);
       }
@@ -230,14 +240,21 @@ export function AnalyticsPage() {
       for (const p of data.purchases) {
         if (!p.purchase_date || !inYear(p.purchase_date)) continue;
         const amount = Number(p.invoice_amount ?? 0) + Number(p.extra_total ?? 0);
-        const key = periodOf(p.purchase_date, grain).key;
+        const purchasePeriod = periodOf(p.purchase_date, grain);
+        const key = purchasePeriod.key;
+        moneyPeriods.set(key, purchasePeriod);
         purchased.set(key, (purchased.get(key) ?? 0) + amount);
         purchasedTotal += amount;
       }
+    // A month with only payments or purchases is listed too, so the table adds up to the totals.
+    const periods = withEmptyPeriods(
+      summarise(kept, (l) => periodOf(l.date, grain)),
+      moneyPeriods.values(),
+    );
     const estimated = kept.filter((l) => l.estimated).length;
     const gst = gstSummary(
       data.entries.filter((e) => inYear(entryDay(e))),
-      (id) => data.customers.get(id)?.state_id,
+      (id) => data.allCustomers.get(id)?.state_id,
       data.companyStateId,
       grain,
     );

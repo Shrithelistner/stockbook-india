@@ -93,7 +93,7 @@ export function ItemOptionField({
   }
 
   return (
-    <div className="space-y-2">
+    <div className="relative space-y-2">
       <div className="flex items-center justify-between">
         <Label htmlFor={`record-${kind}`}>{text.label}</Label>
         <button

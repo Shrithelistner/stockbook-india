@@ -275,7 +275,7 @@ export function StockCountPage() {
             {countTab}
           </TabsContent>
           <TabsContent value="losses" className="mt-4">
-            <LossesReport averageCost={cost} />
+            <LossesReport />
           </TabsContent>
         </Tabs>
       ) : (
@@ -285,7 +285,7 @@ export function StockCountPage() {
   );
 }
 
-function LossesReport({ averageCost }: { averageCost: ReadonlyMap<string, number> }) {
+function LossesReport() {
   const [fy, setFy] = useState(String(financialYear(indiaToday()).start));
   const adjustments = useQuery({
     queryKey: ["stockbook", "losses", fy],
@@ -302,9 +302,19 @@ function LossesReport({ averageCost }: { averageCost: ReadonlyMap<string, number
         return r.order("id").range(from, to);
       }),
   });
+  // Includes archived and inactive items: their losses still cost money.
+  const costs = useQuery({
+    queryKey: ["stockbook", "losses-costs"],
+    queryFn: async () => {
+      const rows = await fetchAllRows((from, to) =>
+        supabase.from("items_catalogue").select("id,average_cost").order("id").range(from, to),
+      );
+      return new Map(rows.map((r) => [r.id ?? "", Number(r.average_cost ?? 0)]));
+    },
+  });
   const thisYear = financialYear(indiaToday()).start;
   const years = [thisYear, thisYear - 1, thisYear - 2];
-  const losses = lossesByReason(adjustments.data ?? [], averageCost);
+  const losses = lossesByReason(adjustments.data ?? [], costs.data ?? new Map());
   const total = losses.reduce((s, l) => s + l.value, 0);
 
   return (
@@ -328,7 +338,9 @@ function LossesReport({ averageCost }: { averageCost: ReadonlyMap<string, number
           </SelectContent>
         </Select>
       </div>
-      {adjustments.isLoading ? (
+      {adjustments.isError || costs.isError ? (
+        <p role="alert">Losses could not load. Please refresh.</p>
+      ) : adjustments.isLoading || costs.isLoading ? (
         <p className="text-sm text-muted-foreground">Loading…</p>
       ) : losses.length === 0 ? (
         <p className="text-sm text-muted-foreground">No losses recorded in this period.</p>

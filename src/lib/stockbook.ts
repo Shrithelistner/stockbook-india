@@ -40,16 +40,16 @@ export const ENTITY_LABELS: Record<
   salesmen: { singular: "Salesman", plural: "Sales team", eyebrow: "PEOPLE" },
 };
 
-const indianNumber = new Intl.NumberFormat("en-IN", {
-  maximumFractionDigits: 2,
-});
+/** Quantities keep 3 decimals, because 1.255 kg must not show as 1.26 kg on a bill. */
+const indianNumber = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 3 });
+const indianMoney = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2 });
 
 export function formatIndianNumber(value: number): string {
   return indianNumber.format(Number.isFinite(value) ? value : 0);
 }
 
 export function formatRupees(value: number): string {
-  return `₹${formatIndianNumber(value)}`;
+  return `₹${indianMoney.format(Number.isFinite(value) ? value : 0)}`;
 }
 
 export function calculateStockValue(

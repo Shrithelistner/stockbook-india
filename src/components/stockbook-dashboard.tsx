@@ -17,6 +17,7 @@ import {
 
 import { Button } from "@/components/ui/button";
 import { useStockbookAuth } from "@/hooks/use-stockbook-auth";
+import { activityLabel, withArticle } from "@/lib/stockbook-activity-label";
 import { supabase } from "@/integrations/supabase/client";
 import { formatIndianNumber, formatRupees, formatUnit } from "@/lib/stockbook";
 import type { Tables } from "@/integrations/supabase/types";
@@ -475,8 +476,7 @@ function QuickLink({
 
 function ActivityPreview({ entry }: { entry: LogRow }) {
   const action = entry.action === "create" ? "added" : "updated";
-  const label =
-    entry.entity_type === "salesmen" ? "a teammate" : `a ${entry.entity_type.slice(0, -1)}`;
+  const label = withArticle(activityLabel(entry.entity_type));
   return (
     <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-5 py-3 sm:px-6">
       <span className="flex size-8 items-center justify-center rounded-full bg-primary/10 text-primary">

@@ -9,7 +9,7 @@ type PageResult<T> = PromiseLike<{ data: T[] | null; error: unknown }>;
  */
 export async function fetchAllRows<T>(
   page: (from: number, to: number) => PageResult<T>,
-  maxRows = 50_000,
+  maxRows = 1_000_000,
 ): Promise<T[]> {
   const rows: T[] = [];
   for (let from = 0; from < maxRows; from += PAGE_SIZE) {

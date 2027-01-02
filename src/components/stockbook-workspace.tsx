@@ -78,6 +78,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { saveProblem } from "@/lib/stockbook-save-problem";
 import { contactText } from "@/lib/stockbook-contacts";
 import { useOwnerUnlocked } from "@/hooks/use-owner-unlocked";
 import { ContactLockButton } from "@/components/stockbook-contact-lock";
@@ -99,6 +100,7 @@ import {
   sumDrafts,
   type ColourDraft,
 } from "@/lib/stockbook-colours";
+import { fetchAllRows } from "@/lib/stockbook-fetch-all";
 import { loadItemOptions } from "@/lib/stockbook-item-options";
 import { defaultWorkspaceSearch, type WorkspaceSearch } from "@/lib/stockbook-search";
 import type { Json } from "@/integrations/supabase/types";
@@ -354,12 +356,15 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
     queryFn: async (): Promise<LocationOptions> => {
       const [states, cities, salesmen] = await Promise.all([
         database.from("states").select("id,name").is("deleted_at", null).order("name").limit(250),
-        database
-          .from("cities")
-          .select("id,name,state_id")
-          .is("deleted_at", null)
-          .order("name")
-          .limit(500),
+        fetchAllRows<LocationOptions["cities"][number]>((from, to) =>
+          database
+            .from("cities")
+            .select("id,name,state_id")
+            .is("deleted_at", null)
+            .order("name")
+            .order("id")
+            .range(from, to),
+        ),
         database
           .from("salesmen")
           .select("id,name")
@@ -368,11 +373,11 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
           .order("name")
           .limit(250),
       ]);
-      const error = states.error ?? cities.error ?? salesmen.error;
+      const error = states.error ?? salesmen.error;
       if (error) throw error;
       return {
         states: states.data ?? [],
-        cities: cities.data ?? [],
+        cities,
         salesmen: salesmen.data ?? [],
       };
     },
@@ -382,18 +387,17 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
     queryKey: ["stockbook", "item-categories"],
     enabled: entity === "items",
     queryFn: async () => {
-      const { data, error } = await database
-        .from("items")
-        .select("category")
-        .is("deleted_at", null)
-        .order("category")
-        .limit(500);
-      if (error) throw error;
+      const data = await fetchAllRows<{ category: string }>((from, to) =>
+        database
+          .from("items")
+          .select("category")
+          .is("deleted_at", null)
+          .order("id")
+          .range(from, to),
+      );
       return [
         ...new Set(
-          (data ?? [])
-            .map((row) => row.category)
-            .filter((value): value is string => Boolean(value.trim())),
+          data.map((row) => row.category).filter((value): value is string => Boolean(value.trim())),
         ),
       ].sort((a, b) => a.localeCompare(b));
     },
@@ -468,14 +472,8 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
       toast.success(
         variables.record ? `${meta.singular} updated.` : `${meta.singular} added to your records.`,
       );
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "records", entity] });
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "overview"] });
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "activity"] });
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "item-categories"] });
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "item-options"] });
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "item-colours"] });
-      // Profit uses the item's opening stock and cost.
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "owner-data"] });
+      // Everything that shows this record: pickers, balances, Overview, Analytics and so on.
+      await queryClient.invalidateQueries({ queryKey: ["stockbook"] });
       if (variables.record) {
         const updatedRecord = {
           ...variables.record,
@@ -493,12 +491,7 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
         setEditing(false);
       } else setDrawerOpen(false);
     },
-    onError: (error) =>
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : `We couldn't save that ${meta.singular.toLowerCase()}.`,
-      ),
+    onError: (error) => toast.error(saveProblem(error, entity, meta.singular.toLowerCase())),
   });
 
   const archiveRecord = useMutation({
@@ -510,11 +503,17 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
       if (error) throw error;
     },
     onSuccess: async () => {
-      toast.success(`${meta.singular} archived. It has not been permanently deleted.`);
+      toast.success(
+        `${meta.singular} archived, not permanently deleted.` +
+          (entity === "customers" || entity === "suppliers"
+            ? " Any money still due is left out of your totals until you restore it."
+            : entity === "items"
+              ? " Any stock left is not counted in stock value until you restore it."
+              : ""),
+      );
       setDrawerOpen(false);
       setSelected(null);
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "records", entity] });
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "overview"] });
+      await queryClient.invalidateQueries({ queryKey: ["stockbook"] });
     },
     onError: () =>
       toast.error(`We couldn't archive this ${meta.singular.toLowerCase()}. Please try again.`),
@@ -532,11 +531,9 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
       toast.success(`${meta.singular} restored to your active records.`);
       setDrawerOpen(false);
       setSelected(null);
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "records", entity] });
-      await queryClient.invalidateQueries({ queryKey: ["stockbook", "overview"] });
+      await queryClient.invalidateQueries({ queryKey: ["stockbook"] });
     },
-    onError: () =>
-      toast.error(`We couldn't restore this ${meta.singular.toLowerCase()}. Please try again.`),
+    onError: (error) => toast.error(saveProblem(error, entity, meta.singular.toLowerCase())),
   });
 
   const pageCount = Math.max(1, Math.ceil((list.data?.count ?? 0) / PAGE_SIZE));
@@ -1512,7 +1509,8 @@ function renderEntityForm(
     required = true,
     disabled = false,
   ) => (
-    <div className="space-y-2" key={key}>
+    // relative: keeps the browser's "please select" message beside this box.
+    <div className="relative space-y-2" key={key}>
       <Label htmlFor={`record-${key}`}>{fieldLabels[key] ?? titleCase(key)}</Label>
       <Select
         value={asText(form[key])}

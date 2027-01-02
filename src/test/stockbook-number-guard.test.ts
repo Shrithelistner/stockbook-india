@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { guardNumberBoxes } from "@/lib/stockbook-number-guard";
 
 describe("number boxes while scrolling", () => {
@@ -42,5 +42,16 @@ describe("number boxes while scrolling", () => {
     input.dispatchEvent(new WheelEvent("wheel", { bubbles: true }));
     expect(document.activeElement).toBe(input);
     expect(press(input, "ArrowDown")).toBe(true);
+  });
+
+  it("selects a 0 when clicked, so typing replaces it, but leaves other amounts alone", () => {
+    const input = add("number");
+    const select = vi.spyOn(input, "select");
+    input.value = "25";
+    input.click();
+    expect(select).not.toHaveBeenCalled();
+    input.value = "0";
+    input.click();
+    expect(select).toHaveBeenCalledOnce();
   });
 });

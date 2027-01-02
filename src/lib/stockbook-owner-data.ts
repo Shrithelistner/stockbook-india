@@ -52,21 +52,22 @@ export async function loadOwnerData() {
       state_id: string;
       credit_days: number;
       credit_limit: number;
+      deleted_at: string | null;
     }>((from, to) =>
       supabase
         .from("customers")
-        .select("id,name,phone,city_id,state_id,credit_days,credit_limit")
-        .is("deleted_at", null)
+        .select("id,name,phone,city_id,state_id,credit_days,credit_limit,deleted_at")
         .order("id")
         .range(from, to),
     ),
-    fetchAllRows<{ id: string; name: string; category: string; unit: string }>((from, to) =>
-      supabase
-        .from("items")
-        .select("id,name,category,unit")
-        .is("deleted_at", null)
-        .order("id")
-        .range(from, to),
+    fetchAllRows<{
+      id: string;
+      name: string;
+      category: string;
+      unit: string;
+      deleted_at: string | null;
+    }>((from, to) =>
+      supabase.from("items").select("id,name,category,unit,deleted_at").order("id").range(from, to),
     ),
     fetchAllRows<{ id: string; name: string }>((from, to) =>
       supabase.from("cities").select("id,name").order("id").range(from, to),
@@ -142,8 +143,11 @@ export async function loadOwnerData() {
       },
       new Map(snapshots.map((s) => [s.entry_id, Number(s.unit_cost)])),
     ),
-    customers: new Map(customers.map((c) => [c.id, c])),
-    items: new Map(items.map((i) => [i.id, i])),
+    customers: new Map(customers.filter((c) => !c.deleted_at).map((c) => [c.id, c])),
+    items: new Map(items.filter((i) => !i.deleted_at).map((i) => [i.id, i])),
+    // With archived ones: their old sales still need a name, and a state for CGST/SGST or IGST.
+    allCustomers: new Map(customers.map((c) => [c.id, c])),
+    allItems: new Map(items.map((i) => [i.id, i])),
     cities: new Map(cities.map((c) => [c.id, c.name])),
     states: new Map(states.map((s) => [s.id, s.name])),
     salesmen: new Map(salesmen.map((m) => [m.id, m.name])),

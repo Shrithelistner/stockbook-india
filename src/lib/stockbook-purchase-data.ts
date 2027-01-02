@@ -1,5 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { indiaToday } from "@/lib/stockbook-entries";
 export type PurchaseSearch = {
   q: string;
   type: string;
@@ -22,8 +23,7 @@ export function purchaseQueryOptions(search: PurchaseSearch) {
       if (q) r = r.or(`supplier_name.ilike.%${q}%,notes.ilike.%${q}%`);
       if (search.status === "pending") r = r.gt("pending_amount", 0);
       if (search.status === "paid") r = r.lte("pending_amount", 0);
-      if (search.status === "overdue")
-        r = r.gt("pending_amount", 0).lt("due_date", new Date().toISOString().slice(0, 10));
+      if (search.status === "overdue") r = r.gt("pending_amount", 0).lt("due_date", indiaToday());
       r = r
         .order(
           search.sort === "due"

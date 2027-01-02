@@ -53,6 +53,9 @@ export function billedAmount(e: Pick<AnalyticsEntry, "total_amount" | "gst_amoun
 export function entryDay(e: Pick<AnalyticsEntry, "entry_date" | "created_at">) {
   return e.entry_date || istDate(e.created_at);
 }
+/** One key per bill: the same bill number used for two customers is two bills. */
+export const billKey = (e: Pick<AnalyticsEntry, "id" | "bill_no" | "customer_id">) =>
+  e.bill_no ? `${e.customer_id}|${e.bill_no}` : e.id;
 /** Sort key: business date, then the moment it was recorded. */
 const entryOrder = (e: AnalyticsEntry) => `${entryDay(e)}|${e.created_at}|${e.id}`;
 
@@ -103,6 +106,7 @@ export type ProfitLine = {
   entry_id: string;
   kind: "sale" | "return" | "discount";
   salesman_id: string | null;
+  /** Identifies the bill. Two customers can have the same bill number, so it includes the customer. */
   bill: string;
   date: string;
   customer_id: string | null;
@@ -152,7 +156,7 @@ export function buildProfitLines(
         entry_id: e.id,
         kind: "sale",
         salesman_id: e.salesman_id ?? null,
-        bill: e.bill_no || e.id,
+        bill: billKey(e),
         date: entryDay(e),
         customer_id: e.customer_id,
         item_id: e.item_id,
@@ -170,7 +174,7 @@ export function buildProfitLines(
         entry_id: e.id,
         kind: "return",
         salesman_id: e.salesman_id ?? null,
-        bill: e.bill_no || e.id,
+        bill: billKey(e),
         date: entryDay(e),
         customer_id: e.customer_id,
         item_id: e.item_id,
@@ -185,7 +189,7 @@ export function buildProfitLines(
         entry_id: e.id,
         kind: "discount",
         salesman_id: e.salesman_id ?? null,
-        bill: e.bill_no || e.id,
+        bill: billKey(e),
         date: entryDay(e),
         customer_id: e.customer_id,
         item_id: null,
@@ -260,6 +264,30 @@ export function summarise(
       customers: customerSet.size,
     }))
     .sort((a, b) => a.key.localeCompare(b.key));
+}
+
+/** Adds a row of zeros for each period that has money movements but no sales, in period order. */
+export function withEmptyPeriods(
+  rows: ReadonlyArray<Summary>,
+  periods: Iterable<{ key: string; label: string }>,
+): Summary[] {
+  const have = new Set(rows.map((r) => r.key));
+  const empty = [...periods].filter((p) => !have.has(p.key));
+  const zero = {
+    sales: 0,
+    returns: 0,
+    discounts: 0,
+    netSales: 0,
+    cost: 0,
+    profit: 0,
+    margin: 0,
+    bills: 0,
+    quantity: 0,
+    customers: 0,
+  };
+  return [...rows, ...empty.map((p) => ({ ...p, ...zero }))].sort((a, b) =>
+    a.key.localeCompare(b.key),
+  );
 }
 
 /** CSV with a header row; quotes every cell so commas in names are safe. */

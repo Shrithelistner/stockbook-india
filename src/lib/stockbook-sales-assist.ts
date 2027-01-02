@@ -1,5 +1,6 @@
 import {
   adjustmentEffect,
+  billKey,
   billedAmount,
   chargeAmount,
   entryDay,
@@ -183,7 +184,7 @@ export function todaySummary(
     if (entryDay(e) !== today) continue;
     if (e.kind === "sales") {
       sales += billedAmount(e);
-      bills.add(e.bill_no || e.id);
+      bills.add(billKey(e));
     } else if (e.kind === "sale_charges") sales += chargeAmount(e);
     else if (e.kind === "payments" && e.direction === "in" && e.customer_id)
       collected += Number(e.payment_amount);

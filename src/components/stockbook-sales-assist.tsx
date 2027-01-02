@@ -378,7 +378,7 @@ export function SalesAssistPage() {
                           className="font-medium text-primary"
                           onClick={() => setSelected(w.customer_id)}
                         >
-                          {data.customers.get(w.customer_id)?.name ?? "Unknown"}
+                          {data.allCustomers.get(w.customer_id)?.name ?? "Unknown"}
                         </button>
                       </td>
                       <td className="p-2 text-right tabular-nums">
@@ -447,7 +447,7 @@ export function SalesAssistPage() {
                           className="font-medium text-primary"
                           onClick={() => setSelected(b.customer_id)}
                         >
-                          {data.customers.get(b.customer_id)?.name ?? "Unknown"}
+                          {data.allCustomers.get(b.customer_id)?.name ?? "Unknown"}
                         </button>
                       </td>
                       <td className="p-2 text-right">{niceDate(b.lastDate)}</td>
@@ -478,18 +478,19 @@ export function SalesAssistPage() {
               company={company.data ?? { name: "" }}
               entries={data.entries}
               itemInfo={(itemId) => ({
-                name: (itemId && data.items.get(itemId)?.name) || "Item",
-                unit: (itemId && data.items.get(itemId)?.unit) || "",
+                name: (itemId && data.allItems.get(itemId)?.name) || "Item",
+                unit: (itemId && data.allItems.get(itemId)?.unit) || "",
               })}
               statement={customerStatement(data.entries, chosen.customer.id, (id) =>
-                id ? (data.items.get(id)?.name ?? "Item") : "Item",
+                id ? (data.allItems.get(id)?.name ?? "Item") : "Item",
               )}
               offers={whatToOffer(data.entries, chosen.customer.id, now)
+                .filter((o) => data.items.has(o.item_id))
                 .slice(0, 12)
                 .map((o) => ({
                   ...o,
-                  name: data.items.get(o.item_id)?.name ?? "Item",
-                  unit: data.items.get(o.item_id)?.unit ?? "",
+                  name: data.allItems.get(o.item_id)?.name ?? "Item",
+                  unit: data.allItems.get(o.item_id)?.unit ?? "",
                 }))}
               saving={saveSettings.isPending}
               onSave={(change) => saveSettings.mutate(change)}

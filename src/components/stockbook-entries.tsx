@@ -51,6 +51,8 @@ import {
   salesmanKinds,
   type BillLine,
   type EntryKind,
+  billNumberKinds,
+  entryRow,
 } from "@/lib/stockbook-entries";
 import { fetchAllRows } from "@/lib/stockbook-fetch-all";
 import { customerActivity } from "@/lib/stockbook-sales-assist";
@@ -227,8 +229,10 @@ export function EntriesPage({
       if (hamaliAmount < 0 || freightAmount < 0 || otherAmount < 0)
         throw new Error("Hamali, freight and other charges cannot be negative.");
       const hasCharges = hamaliAmount > 0 || freightAmount > 0 || otherAmount > 0;
+      // A number typed before the entry type was changed must not stay on, say, a payment unseen.
+      const typedBill = editing || billNumberKinds.includes(kind) ? billNo.trim() : "";
       const bill =
-        billNo.trim() ||
+        typedBill ||
         (kind === "sales" && (read.lines.length > 1 || hasCharges) ? newBillNumber(entryDate) : "");
       if (editing && kind === "sales") {
         const { linkedFailed } = await saveBill(
@@ -285,23 +289,23 @@ export function EntriesPage({
                 ? "out"
                 : direction,
         notes,
-        colours: [],
         ...transportFields,
+        charge_type: editing?.charge_type ?? null,
       };
-      const rowsToSave: Record<string, unknown>[] = read.lines.map((l) => ({ ...base, ...l }));
+      const rowsToSave: Record<string, unknown>[] = read.lines.map((l) =>
+        entryRow({ ...base, ...l }),
+      );
       // Hamali, freight and other charges go on the same bill, billed to the customer.
-      const charge = (type: "hamali" | "freight" | "other", value: number, note = "") => ({
-        ...base,
-        kind: "sale_charges",
-        item_id: null,
-        quantity: 0,
-        rate: 0,
-        payment_amount: value,
-        direction: "out",
-        salesman_id: null,
-        charge_type: type,
-        notes: note,
-      });
+      const charge = (type: "hamali" | "freight" | "other", value: number, note = "") =>
+        entryRow({
+          ...base,
+          kind: "sale_charges",
+          payment_amount: value,
+          direction: "out",
+          salesman_id: null,
+          charge_type: type,
+          notes: note,
+        });
       if (hamaliAmount > 0) rowsToSave.push(charge("hamali", hamaliAmount));
       if (freightAmount > 0) rowsToSave.push(charge("freight", freightAmount));
       if (otherAmount > 0)
@@ -314,13 +318,15 @@ export function EntriesPage({
         discountAmount = read.discount;
       }
       if (discountAmount > 0)
-        rowsToSave.push({
-          ...base,
-          kind: "discounts",
-          direction: "in",
-          payment_amount: discountAmount,
-          notes: notes ? `Discount with payment: ${notes}` : "Discount with payment",
-        });
+        rowsToSave.push(
+          entryRow({
+            ...base,
+            kind: "discounts",
+            direction: "in",
+            payment_amount: discountAmount,
+            notes: notes ? `Discount with payment: ${notes}` : "Discount with payment",
+          }),
+        );
       // All lines of a bill go in one request, so they are saved together or not at all.
       const r = editing
         ? await supabase
@@ -340,7 +346,7 @@ export function EntriesPage({
       toast.success(
         discountAmount > 0
           ? `Payment saved, with ${formatRupees(discountAmount)} discount.`
-          : count > 1 || bill
+          : kind === "sales" && bill
             ? `Bill ${bill} saved.`
             : "Entry saved. Stock and balances updated.",
       );
@@ -511,13 +517,15 @@ export function EntriesPage({
   const total =
     kind === "sales"
       ? billTotal + Number(hamali || 0) + Number(freight || 0) + Number(other || 0)
-      : entryTotal(
-          kind,
-          Number(firstLine.quantity),
-          Number(firstLine.rate || 0),
-          Number(expense || 0),
-          Number(payment || 0),
-        );
+      : kind === "returns"
+        ? billTotal
+        : entryTotal(
+            kind,
+            Number(firstLine.quantity),
+            Number(firstLine.rate || 0),
+            Number(expense || 0),
+            Number(payment || 0),
+          );
   const credit = useQuery({
     queryKey: ["stockbook", "customer-credit", customer],
     enabled: kind === "sales" && Boolean(customer) && !editing,
@@ -673,7 +681,10 @@ export function EntriesPage({
               <Select
                 value={kind}
                 disabled={Boolean(editing)}
-                onValueChange={(v) => setKind(v as EntryKind)}
+                onValueChange={(v) => {
+                  setKind(v as EntryKind);
+                  if (v === "payments") setDirection(party === "supplier" ? "out" : "in");
+                }}
               >
                 <SelectTrigger id="entry-kind" className="mt-2">
                   <SelectValue />
@@ -732,7 +743,14 @@ export function EntriesPage({
             {(kind === "payments" || kind === "returns" || kind === "balance_adjustments") && (
               <div>
                 <Label htmlFor="entry-party">Party type</Label>
-                <Select value={party} onValueChange={setParty}>
+                <Select
+                  value={party}
+                  onValueChange={(v) => {
+                    setParty(v);
+                    // You pay suppliers and receive from customers; refunds can still be chosen.
+                    if (kind === "payments") setDirection(v === "supplier" ? "out" : "in");
+                  }}
+                >
                   <SelectTrigger id="entry-party">
                     <SelectValue />
                   </SelectTrigger>

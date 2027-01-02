@@ -23,6 +23,8 @@ import {
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { formatIndianNumber } from "@/lib/stockbook";
+import { activityLabel } from "@/lib/stockbook-activity-label";
+import { kindLabel } from "@/lib/stockbook-entry-data";
 import type { WorkspaceSearch } from "@/lib/stockbook-search";
 import { SavedViews } from "@/components/stockbook-workspace";
 import type { SavedView } from "@/components/stockbook-workspace";
@@ -156,6 +158,8 @@ export function ActivityWorkspace({ search, onSearchChange }: ActivityProps) {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All record types</SelectItem>
+                <SelectItem value="trading_entries">Entries</SelectItem>
+                <SelectItem value="purchases">Purchases</SelectItem>
                 <SelectItem value="items">Items</SelectItem>
                 <SelectItem value="customers">Customers</SelectItem>
                 <SelectItem value="suppliers">Suppliers</SelectItem>
@@ -297,15 +301,17 @@ function ActivityRow({
     !Array.isArray(entry.new_values)
       ? (entry.new_values as Record<string, unknown>)
       : {};
-  const name = typeof values["name"] === "string" ? values["name"] : "a record";
-  const entityTitle =
-    entry.entity_type === "salesmen"
-      ? "sales team member"
-      : entry.entity_type === "cities"
-        ? "city"
-        : entry.entity_type === "states"
-          ? "state"
-          : entry.entity_type.slice(0, -1);
+  // Entries have a type instead of a name; purchases have a supplier or item name.
+  const named = [values["name"], values["supplier_name"], values["item_name"]].find(
+    (v) => typeof v === "string",
+  );
+  const name =
+    typeof named === "string"
+      ? named
+      : entry.entity_type === "trading_entries" && typeof values["kind"] === "string"
+        ? kindLabel(values["kind"])
+        : "";
+  const entityTitle = activityLabel(entry.entity_type);
   const created = entry.action === "create";
   const deleted = values["deleted_forever"] === true;
   return (

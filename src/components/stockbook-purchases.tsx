@@ -71,10 +71,11 @@ import {
   readColourInputs,
   type LineColour,
 } from "@/lib/stockbook-colours";
-import { canChangeEntry } from "@/lib/stockbook-entries";
+import { canChangeEntry, indiaToday } from "@/lib/stockbook-entries";
 
 type Purchase = Tables<"purchase_summary">;
 type PurchaseLine = Tables<"purchase_lines">;
+/** The database takes purchase and payment dates up to its own (UTC) date, so forms use that. */
 const today = () => new Date().toISOString().slice(0, 10);
 const dateText = (date: string | null) =>
   date
@@ -251,7 +252,7 @@ export function PurchasesPage({
           .order("id")
           .range(from, to),
       );
-      return summarisePurchases(rows, new Date().toISOString().slice(0, 10));
+      return summarisePurchases(rows, indiaToday());
     },
   });
   const showSuppliers = canListParties(owner, search.q);
@@ -791,7 +792,7 @@ export function PurchasesPage({
                       ? "secondary"
                       : num(p.pending_amount) <= 0
                         ? "default"
-                        : p.due_date && p.due_date < today()
+                        : p.due_date && p.due_date < indiaToday()
                           ? "destructive"
                           : "secondary"
                   }
@@ -800,7 +801,7 @@ export function PurchasesPage({
                     ? "Deleted"
                     : num(p.pending_amount) <= 0
                       ? "Paid / credit"
-                      : p.due_date && p.due_date < today()
+                      : p.due_date && p.due_date < indiaToday()
                         ? "Overdue"
                         : "Pending"}
                 </Badge>

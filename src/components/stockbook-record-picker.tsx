@@ -24,9 +24,16 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { formatIndianNumber, formatRupees } from "@/lib/stockbook";
+import { roundPaise } from "@/lib/stockbook-entries";
 
 type PickerType = "item" | "customer" | "supplier";
 type Option = { id: string; name: string; detail: string };
+
+/** "owes ₹500", or "advance ₹500" when the customer has paid more than billed. */
+function owesText(outstanding: number) {
+  const n = roundPaise(outstanding);
+  return n > 0 ? `owes ${formatRupees(n)}` : n < 0 ? `advance ${formatRupees(-n)}` : "";
+}
 
 async function search(type: PickerType, q: string): Promise<Option[]> {
   const args = { p_query: q, p_offset: 0 };
@@ -45,7 +52,7 @@ async function search(type: PickerType, q: string): Promise<Option[]> {
     return r.data.map((c) => ({
       id: c.id,
       name: c.name,
-      detail: Number(c.outstanding) ? `owes ${formatRupees(Number(c.outstanding))}` : "",
+      detail: owesText(Number(c.outstanding)),
     }));
   }
   const r = await supabase.rpc("stockbook_supplier_names", args);

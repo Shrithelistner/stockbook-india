@@ -47,6 +47,32 @@ export const isMoneyOnly = (kind: EntryKind) => moneyOnlyKinds.includes(kind);
 /** Entries that may carry a salesman (database rule). */
 export const salesmanKinds: ReadonlyArray<EntryKind> = ["sales", "returns", "discounts"];
 
+/** Entries with a "Bill no." box on the form. */
+export const billNumberKinds: ReadonlyArray<EntryKind> = [
+  "sales",
+  "returns",
+  "discounts",
+  "write_offs",
+];
+
+/**
+ * A row ready to save, with every column filled in. Rows saved together must all have the same
+ * columns: the database fills a column that only some rows have with "nothing" on the others, and
+ * then refuses the whole bill.
+ */
+export function entryRow(row: Record<string, unknown>): Record<string, unknown> {
+  return {
+    item_id: null,
+    quantity: 0,
+    rate: 0,
+    charge_type: null,
+    gst_rate_manual: false,
+    gst_rate: 0,
+    colours: [],
+    ...row,
+  };
+}
+
 export function entryTotal(
   kind: EntryKind,
   quantity: number,
