@@ -1454,6 +1454,14 @@ export type Database = {
           name: string
         }[]
       }
+      stockbook_team_names: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          name: string
+          role: string
+          user_id: string
+        }[]
+      }
     }
     Enums: {
       app_role: "owner" | "staff"

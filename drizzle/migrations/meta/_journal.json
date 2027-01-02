@@ -162,6 +162,13 @@
       "when": 1798864608425,
       "tag": "0022_bill_rounding_india_date",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1798865989506,
+      "tag": "0023_entry_added_by",
+      "breakpoints": true
     }
   ]
 }
