@@ -15,6 +15,7 @@ import { reportLovableError } from "../lib/lovable-error-reporting";
 import { StockbookShell } from "@/components/stockbook-shell";
 import { Toaster } from "@/components/ui/sonner";
 import { StockbookAuthProvider } from "@/hooks/use-stockbook-auth";
+import { guardNumberBoxes } from "@/lib/stockbook-number-guard";
 
 function NotFoundComponent() {
   return (
@@ -137,6 +138,7 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  useEffect(() => guardNumberBoxes(), []);
 
   return (
     <QueryClientProvider client={queryClient}>
