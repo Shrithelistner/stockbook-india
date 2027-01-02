@@ -56,6 +56,7 @@ import {
 } from "@/lib/stockbook-entries";
 import { fetchAllRows } from "@/lib/stockbook-fetch-all";
 import { customerActivity } from "@/lib/stockbook-sales-assist";
+import { roundOffOf } from "@/lib/stockbook-round-off";
 import { billGstPreview } from "@/lib/stockbook-invoice";
 import { ColourSplit } from "@/components/stockbook-colours";
 import { colourInputsOf } from "@/lib/stockbook-colours";
@@ -537,7 +538,10 @@ export function EntriesPage({
   });
   const creditLimit = Number(credit.data?.credit_limit ?? 0);
   const outstandingNow = Number(credit.data?.outstanding ?? 0);
-  const afterBill = outstandingNow + (gstPreview?.known ? gstPreview.total : total);
+  const shownTotal = gstPreview?.known ? gstPreview.total : total;
+  // A sale comes to whole rupees, as on the printed bill.
+  const roundOff = kind === "sales" && (!withGst || gstPreview?.known) ? roundOffOf(shownTotal) : 0;
+  const afterBill = outstandingNow + shownTotal + roundOff;
   const overLimit =
     kind === "sales" && !editing && creditLimit > 0 && total > 0 && afterBill > creditLimit;
   const showSalesman = salesmanKinds.includes(kind) && (kind !== "returns" || party === "customer");
@@ -1183,8 +1187,14 @@ export function EntriesPage({
                       : "Entry total"}
               </p>
               <p className="mt-1 font-display text-2xl font-bold">
-                {formatRupees(gstPreview?.known ? gstPreview.total : total)}
+                {formatRupees(shownTotal + roundOff)}
               </p>
+              {roundOff !== 0 && (
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {formatRupees(shownTotal)}, round off {roundOff < 0 && "−"}
+                  {formatRupees(Math.abs(roundOff))}
+                </p>
+              )}
               {gstPreview?.known && (
                 <div className="mt-2 space-y-0.5 text-xs text-muted-foreground">
                   <p>Goods value {formatRupees(gstPreview.goods)}</p>

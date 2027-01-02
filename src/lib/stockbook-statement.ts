@@ -5,6 +5,7 @@ import {
   entryDay,
   type AnalyticsEntry,
 } from "@/lib/stockbook-analytics";
+import { savedEntryId } from "@/lib/stockbook-round-off";
 import { formatIndianNumber, formatRupees } from "@/lib/stockbook";
 
 /** Lines saved together on one bill: goods first, then hamali, freight, other charges, then the rest. */
@@ -16,7 +17,13 @@ const lineOrder = (e: {
   if (e.is_opening) return -1;
   if (e.kind === "sales") return 0;
   if (e.kind === "sale_charges")
-    return e.charge_type === "hamali" ? 1 : e.charge_type === "freight" ? 2 : 3;
+    return e.charge_type === "hamali"
+      ? 1
+      : e.charge_type === "freight"
+        ? 2
+        : e.charge_type === "round_off"
+          ? 3.5
+          : 3;
   return 4;
 };
 
@@ -84,9 +91,11 @@ export function customerStatement(
           ? "Freight"
           : e.charge_type === "hamali"
             ? "Hamali"
-            : e.notes
-              ? `Other charges: ${e.notes}`
-              : "Other charges";
+            : e.charge_type === "round_off"
+              ? "Round off"
+              : e.notes
+                ? `Other charges: ${e.notes}`
+                : "Other charges";
       description = `${name}${Number(e.gst_amount ?? 0) ? ` + GST ${Number(e.gst_rate ?? 0)}%` : ""}${e.bill_no ? ` (bill ${e.bill_no})` : ""}`;
     } else if (e.kind === "discounts") {
       credit = Number(e.payment_amount);
@@ -148,7 +157,8 @@ export function billWiseStatement(
   const onBill = (e: AnalyticsEntry) => e.kind === "sales" || e.kind === "sale_charges";
   const groups = new Map<string, (AnalyticsEntry & { rate: number })[]>();
   for (const e of joinChargesToBills(entries.filter((x) => x.customer_id === customerId))) {
-    const key = onBill(e) && e.bill_no ? `bill:${entryDay(e)}:${e.bill_no}` : `entry:${e.id}`;
+    const key =
+      onBill(e) && e.bill_no ? `bill:${entryDay(e)}:${e.bill_no}` : `entry:${savedEntryId(e.id)}`;
     groups.set(key, [...(groups.get(key) ?? []), e]);
   }
 
@@ -195,9 +205,11 @@ export function billWiseStatement(
               ? "Hamali"
               : e.charge_type === "freight"
                 ? "Freight"
-                : e.notes
-                  ? `Other charges: ${e.notes}`
-                  : "Other charges",
+                : e.charge_type === "round_off"
+                  ? "Round off"
+                  : e.notes
+                    ? `Other charges: ${e.notes}`
+                    : "Other charges",
           amount: Number(e.payment_amount),
         };
       const item = itemInfo(e.item_id);
@@ -214,6 +226,9 @@ export function billWiseStatement(
         amount: r2(taxed.reduce((s, e) => s + Number(e.gst_amount ?? 0), 0)),
       });
     }
+    // Last, as on the printed bill: it is worked out on the total with GST.
+    const isRoundOff = (d: { label: string }) => d.label === "Round off";
+    row.details = [...row.details.filter((d) => !isRoundOff(d)), ...row.details.filter(isRoundOff)];
     return [row];
   });
   rows.sort(

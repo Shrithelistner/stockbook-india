@@ -97,7 +97,7 @@ export function statementHtml(doc: StatementDocument) {
       const inside = details
         .map(
           (x) =>
-            `<div class=item><span>${esc(x.label)}</span>${details.length > 1 ? `<span>${rupees(x.amount)}</span>` : ""}</div>`,
+            `<div class=item><span>${esc(x.label)}</span>${details.length > 1 ? `<span>${x.amount < 0 ? "−" : ""}${rupees(x.amount)}</span>` : ""}</div>`,
         )
         .join("");
       const title = details.length ? `<b>${esc(l.description)}</b>` : esc(l.description);

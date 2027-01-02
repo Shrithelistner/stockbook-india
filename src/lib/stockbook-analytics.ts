@@ -3,6 +3,7 @@
  * Pure functions so the numbers can be tested without the database.
  */
 
+import { toPaise } from "@/lib/stockbook-round-off";
 export type AnalyticsEntry = {
   id: string;
   kind: string;
@@ -46,7 +47,7 @@ export function chargeAmount(e: Pick<AnalyticsEntry, "payment_amount" | "gst_amo
 
 /** What the customer pays for a sale or gets back for a return: value plus any GST. */
 export function billedAmount(e: Pick<AnalyticsEntry, "total_amount" | "gst_amount">) {
-  return Number(e.total_amount ?? 0) + Number(e.gst_amount ?? 0);
+  return toPaise(Number(e.total_amount ?? 0) + Number(e.gst_amount ?? 0));
 }
 
 /** The day an entry belongs to: its entry date, else the India date it was recorded. */

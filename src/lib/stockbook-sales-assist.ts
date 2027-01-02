@@ -1,3 +1,4 @@
+import { toPaise } from "@/lib/stockbook-round-off";
 import {
   adjustmentEffect,
   billKey,
@@ -104,7 +105,7 @@ export function customerActivity(entries: ReadonlyArray<AnalyticsEntry>) {
       sorted.length > 1
         ? daysBetween(sorted[0]!, sorted[sorted.length - 1]!) / (sorted.length - 1)
         : null;
-    a.outstanding = Math.round(a.outstanding * 100) / 100;
+    a.outstanding = toPaise(a.outstanding);
     result.set(a.customer_id, a);
   }
   return result;

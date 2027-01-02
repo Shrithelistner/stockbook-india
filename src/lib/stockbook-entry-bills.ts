@@ -1,4 +1,5 @@
 import type { Tables } from "@/integrations/supabase/types";
+import { billRoundOffs, toPaise as round2 } from "@/lib/stockbook-round-off";
 import { entryAmount } from "@/lib/stockbook-entries";
 
 /**
@@ -56,8 +57,6 @@ export function groupEntries<T extends BillKeyRow>(rows: ReadonlyArray<T>): Entr
   return [...groups.values()];
 }
 
-const round2 = (n: number) => Math.round(n * 100) / 100;
-
 /** What a bill card shows: its goods, charges, GST, total, number(s), transport and LR number. */
 export function billSummary<T extends Entry>(rows: ReadonlyArray<T>) {
   const goods = rows.filter((r) => r.kind === "sales");
@@ -65,12 +64,14 @@ export function billSummary<T extends Entry>(rows: ReadonlyArray<T>) {
   const sum = (list: ReadonlyArray<T>, value: (r: T) => number) =>
     round2(list.reduce((s, r) => s + value(r), 0));
   const lr = rows.find((r) => r.bilty_no.trim())?.bilty_no.trim() ?? "";
+  const roundOff = round2(billRoundOffs(rows).reduce((s, b) => s + b.roundOff, 0));
   return {
     goods,
     charges,
     gst: sum(rows, (r) => Number(r.gst_amount)),
     withGst: rows.some((r) => r.with_gst),
-    total: sum(rows, entryAmount),
+    roundOff,
+    total: round2(sum(rows, entryAmount) + roundOff),
     // The goods' number first: that is the one typed when a bill number was corrected.
     billNos: [...new Set([...goods, ...charges].map((r) => r.bill_no).filter((b) => b !== null))],
     transport: rows.find((r) => r.transport_name.trim())?.transport_name.trim() ?? "",

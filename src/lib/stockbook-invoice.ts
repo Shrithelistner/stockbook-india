@@ -1,3 +1,5 @@
+import { roundOffOf, toPaise as round2 } from "@/lib/stockbook-round-off";
+
 /** Tax invoice / bill of supply maths: CGST + SGST inside the company's state, IGST outside it. */
 
 export type InvoiceLineInput = {
@@ -13,8 +15,6 @@ export type InvoiceLineInput = {
   gstRate: number;
   gstAmount: number;
 };
-
-const round2 = (n: number) => Math.round(n * 100) / 100;
 
 export function invoiceModel(
   lines: ReadonlyArray<InvoiceLineInput>,
@@ -39,7 +39,8 @@ export function invoiceModel(
   const sum = (k: "taxable" | "cgst" | "sgst" | "igst" | "gstAmount" | "total") =>
     round2(rows.reduce((s, r) => s + r[k], 0));
   const grand = sum("total");
-  const rounded = Math.round(grand);
+  const roundOff = roundOffOf(grand);
+  const rounded = Math.round(grand + roundOff);
   // GST summary by rate, as tax invoices usually show.
   const byRate = new Map<number, { rate: number; taxable: number; tax: number }>();
   for (const r of rows) {
@@ -59,7 +60,7 @@ export function invoiceModel(
     igst: sum("igst"),
     tax: sum("gstAmount"),
     grand,
-    roundOff: round2(rounded - grand),
+    roundOff,
     payable: rounded,
     byRate: [...byRate.values()].sort((a, b) => a.rate - b.rate),
     words: rupeesInWords(rounded),
@@ -128,7 +129,7 @@ export function billGstPreview(
   lines: ReadonlyArray<{ value: number; gstRate: number | undefined }>,
   charges: number,
 ) {
-  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const r2 = round2;
   const known = lines.every((l) => l.gstRate !== undefined);
   const perLine = lines.map((l) => r2((l.value * (l.gstRate ?? 0)) / 100));
   const largest = [...lines].sort((a, b) => b.value - a.value)[0];

@@ -6,6 +6,7 @@ import {
   entryDay,
   type AnalyticsEntry,
 } from "@/lib/stockbook-analytics";
+import { savedEntryId } from "@/lib/stockbook-round-off";
 
 /**
  * Matches what a customer has paid (and returns, discounts, write-offs) against their bills.
@@ -88,7 +89,8 @@ export function customerBills(
       (e.kind === "payments" && e.direction === "out")
     ) {
       // A refund paid to the customer is money they owe back, treated like a small bill.
-      const key = e.kind === "payments" ? `refund:${e.id}` : e.bill_no || `entry:${e.id}`;
+      const key =
+        e.kind === "payments" ? `refund:${e.id}` : e.bill_no || `entry:${savedEntryId(e.id)}`;
       const amount =
         e.kind === "sales"
           ? billedAmount(e)

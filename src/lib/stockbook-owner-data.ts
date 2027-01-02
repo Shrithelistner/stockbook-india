@@ -1,6 +1,7 @@
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllRows } from "@/lib/stockbook-fetch-all";
 import type { AnalyticsEntry } from "@/lib/stockbook-analytics";
+import { withRoundOffs } from "@/lib/stockbook-round-off";
 import { saleUnitCosts } from "@/lib/stockbook-sale-cost";
 
 /**
@@ -130,7 +131,7 @@ export async function loadOwnerData() {
   ]);
   if (company.error) throw company.error;
   return {
-    entries,
+    entries: withRoundOffs(entries),
     saleUnitCost: saleUnitCosts(
       {
         entries,

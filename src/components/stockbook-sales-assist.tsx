@@ -577,6 +577,7 @@ function CustomerPanel({
   const [from, setFrom] = useState(`${financialYear(today()).start}-04-01`);
   const [to, setTo] = useState(today());
   const period = statementForPeriod(statement, from, to);
+  const savedLines = period.lines.filter((l) => !l.description.startsWith("Round off")).length;
   const periodText = periodMessage(
     row.customer.name,
     companyName,
@@ -691,8 +692,8 @@ function CustomerPanel({
           </div>
         </dl>
         <p className="text-xs text-muted-foreground">
-          {period.lines.length} entr{period.lines.length === 1 ? "y" : "ies"} in this period: every
-          item bought (quantity and rate), payment, return, discount, hamali and freight.
+          {savedLines} entr{savedLines === 1 ? "y" : "ies"} in this period: every item bought
+          (quantity and rate), payment, return, discount, hamali and freight.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button

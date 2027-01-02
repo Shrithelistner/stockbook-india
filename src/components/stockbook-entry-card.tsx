@@ -141,6 +141,15 @@ function BillCard(props: CardProps) {
             <span className="shrink-0 tabular-nums">{formatRupees(bill.gst)}</span>
           </div>
         )}
+        {bill.roundOff !== 0 && (
+          <div className="flex justify-between gap-3 text-muted-foreground">
+            <span>Round off</span>
+            <span className="shrink-0 tabular-nums">
+              {bill.roundOff < 0 && "−"}
+              {formatRupees(Math.abs(bill.roundOff))}
+            </span>
+          </div>
+        )}
       </div>
       {notes && <p className="mt-2 text-sm text-muted-foreground">{notes}</p>}
       <Recorded row={first} />

@@ -75,8 +75,8 @@ import { canChangeEntry, indiaToday } from "@/lib/stockbook-entries";
 
 type Purchase = Tables<"purchase_summary">;
 type PurchaseLine = Tables<"purchase_lines">;
-/** The database takes purchase and payment dates up to its own (UTC) date, so forms use that. */
-const today = () => new Date().toISOString().slice(0, 10);
+/** India date, the same as the database checks purchase and payment dates against. */
+const today = indiaToday;
 const dateText = (date: string | null) =>
   date
     ? new Date(`${date}T12:00:00`).toLocaleDateString("en-IN", {
