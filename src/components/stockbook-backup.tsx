@@ -32,9 +32,9 @@ export function BackupCard() {
         <DatabaseBackup className="size-5 text-primary" /> Backup
       </h2>
       <p className="text-sm text-muted-foreground">
-        Download everything (items, customers, suppliers, entries, purchases, costs and activity) as
-        one ZIP file of CSV sheets that open in Excel. Do this once a month and keep the file in
-        Google Drive.
+        Download everything (items, customers, suppliers, entries, purchases, costs, your settings,
+        saved views and activity) as one ZIP file of CSV sheets that open in Excel. Your PIN is left
+        out. Do this once a month and keep the file in Google Drive.
       </p>
       <Button onClick={() => void download()} disabled={busy !== null}>
         {busy ? `Preparing… (${busy.replaceAll("_", " ")})` : "Download backup"}
