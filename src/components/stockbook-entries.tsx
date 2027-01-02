@@ -583,7 +583,6 @@ export function EntriesPage({
             <EntryCard
               key={group.key}
               group={group}
-              own={group.rows.every((row) => user?.id === row.created_by)}
               canEdit={allow("edit_own")}
               canDelete={allow("delete_own")}
               canEnterLr={owner || permissions["sales"] === true}
