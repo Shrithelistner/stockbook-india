@@ -1238,6 +1238,10 @@ export type Database = {
         Args: { p_customer: string }
         Returns: boolean
       }
+      stockbook_customer_outstanding: {
+        Args: { p_customer: string; p_owner: string }
+        Returns: number
+      }
       stockbook_customer_salesman: {
         Args: { p_customer: string }
         Returns: string
