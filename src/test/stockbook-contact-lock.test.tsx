@@ -118,6 +118,7 @@ describe("customer and supplier contact details", () => {
     );
     expect(await screen.findByRole("heading", { name: "Ramesh Stores" })).toBeInTheDocument();
     expect(screen.getAllByText("Hidden").length).toBeGreaterThan(1);
+    expect(await screen.findByText("After 30 days (common setting)")).toBeInTheDocument();
     expect(screen.queryByText("9820012345")).not.toBeInTheDocument();
   });
 });

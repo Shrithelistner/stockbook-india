@@ -111,6 +111,35 @@ export function customerActivity(entries: ReadonlyArray<AnalyticsEntry>) {
   return result;
 }
 
+/** The customer's own reminder days as typed in a form; blank means the common setting is used. */
+export function ownAlertDays(settings: SalesAssistSettings, customerId: string): string {
+  const days = settings.customers[customerId]?.days;
+  return days && days > 0 ? String(days) : "";
+}
+
+/** Saves a customer's own reminder days. Blank goes back to the common setting. */
+export function withAlertDays(
+  settings: SalesAssistSettings,
+  customerId: string,
+  typed: string,
+): SalesAssistSettings {
+  const n = Math.round(Number(typed));
+  return {
+    ...settings,
+    customers: {
+      ...settings.customers,
+      [customerId]: { ...settings.customers[customerId], days: n > 0 ? n : undefined },
+    },
+  };
+}
+
+/** Plain words for a customer's details, e.g. "After 15 days". */
+export function alertText(settings: SalesAssistSettings, customerId: string): string {
+  if (settings.customers[customerId]?.paused) return "Paused";
+  const own = ownAlertDays(settings, customerId);
+  return own ? `After ${own} days` : `After ${settings.default_days} days (common setting)`;
+}
+
 /** Whether a customer has gone quiet: no order for more than their alert days. */
 export function reorderStatus(
   activity: CustomerActivity | undefined,

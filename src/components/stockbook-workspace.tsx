@@ -81,8 +81,17 @@ import {
 import { saveProblem } from "@/lib/stockbook-save-problem";
 import { contactText } from "@/lib/stockbook-contacts";
 import { useOwnerUnlocked } from "@/hooks/use-owner-unlocked";
+import { useSalesAssistSettings } from "@/hooks/use-sales-assist-settings";
 import { ContactLockButton } from "@/components/stockbook-contact-lock";
 import { supabase } from "@/integrations/supabase/client";
+import { updatePreferences } from "@/lib/stockbook-preferences";
+import {
+  alertText,
+  asSalesAssistSettings,
+  ownAlertDays,
+  withAlertDays,
+  type SalesAssistSettings,
+} from "@/lib/stockbook-sales-assist";
 import {
   calculateStockValue,
   formatIndianNumber,
@@ -158,6 +167,7 @@ const fieldLabels: Record<string, string> = {
   gstin: "GSTIN (optional)",
   credit_days: "Credit days",
   credit_limit: "Credit limit (₹, 0 = no limit)",
+  reminder_days: "Remind me if no order for (days)",
   default_salesman: "Default salesman",
   notes: "Notes",
 };
@@ -297,6 +307,27 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
   const [editing, setEditing] = useState(false);
   const [form, setForm] = useState<FormValues>(() => defaultsFor(entity));
   const [saveViewOpen, setSaveViewOpen] = useState(false);
+  const reminders = useSalesAssistSettings(entity === "customers");
+
+  // Kept with the Sales Assist settings, not on the customer, so both screens change one number.
+  // The customer is already saved by now, so a problem here must not look like a failed save:
+  // pressing Add again would make the customer twice.
+  async function saveReminderDays(customerId: string, typed: string | boolean | undefined) {
+    if (entity !== "customers" || typeof typed !== "string" || !reminders.userId) return;
+    if (reminders.settings && typed.trim() === ownAlertDays(reminders.settings, customerId)) return;
+    try {
+      await updatePreferences(reminders.userId, (current) => ({
+        ...current,
+        sales_assist: withAlertDays(
+          asSalesAssistSettings(current["sales_assist"]),
+          customerId,
+          typed,
+        ),
+      }));
+    } catch {
+      toast.error("The customer is saved, but the reminder days are not. Edit them to try again.");
+    }
+  }
 
   const list = useQuery({
     queryKey: ["stockbook", "records", entity, search],
@@ -462,10 +493,12 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
           .select("id")
           .single();
         if (error) throw error;
+        await saveReminderDays(record.id, values["reminder_days"]);
         return data;
       }
       const { data, error } = await database.from(entity).insert(payload).select("id").single();
       if (error) throw error;
+      await saveReminderDays(data.id, values["reminder_days"]);
       return data;
     },
     onSuccess: async (_data, variables) => {
@@ -1226,6 +1259,14 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
                 locationData,
                 selected !== null,
                 showContacts || selected === null,
+                entity === "customers" && (
+                  <ReminderDaysField
+                    settings={reminders.settings}
+                    customerId={selected?.id}
+                    typed={form["reminder_days"]}
+                    onChange={(value) => setField("reminder_days", value)}
+                  />
+                ),
               )}
               {entity === "items" && colours && (
                 <ItemColourEditor
@@ -1335,19 +1376,22 @@ export function EntityWorkspace({ entity, search, onSearchChange, onOpenDetail }
                   />
                 )}
                 <div className="overflow-hidden rounded-xl border border-border">
-                  {detailRows(entity, selected, cityNames, stateNames, showContacts).map(
-                    ([label, value]) => (
-                      <div
-                        key={label}
-                        className="grid grid-cols-[minmax(0,0.65fr)_minmax(0,1fr)] gap-4 border-b border-border/70 px-4 py-3 last:border-0"
-                      >
-                        <span className="text-[10px] text-muted-foreground">{label}</span>
-                        <span className="break-words text-right text-[11px] font-medium">
-                          {value || "—"}
-                        </span>
-                      </div>
-                    ),
-                  )}
+                  {[
+                    ...detailRows(entity, selected, cityNames, stateNames, showContacts),
+                    ...(reminders.settings
+                      ? [["No-order reminder", alertText(reminders.settings, selected.id)] as const]
+                      : []),
+                  ].map(([label, value]) => (
+                    <div
+                      key={label}
+                      className="grid grid-cols-[minmax(0,0.65fr)_minmax(0,1fr)] gap-4 border-b border-border/70 px-4 py-3 last:border-0"
+                    >
+                      <span className="text-[10px] text-muted-foreground">{label}</span>
+                      <span className="break-words text-right text-[11px] font-medium">
+                        {value || "—"}
+                      </span>
+                    </div>
+                  ))}
                 </div>
                 {asText(selected["notes"]) && (
                   <div>
@@ -1460,6 +1504,42 @@ function MiniStat({
   );
 }
 
+/** A customer's own "hasn't ordered" days. Nothing is saved unless the owner types here. */
+function ReminderDaysField({
+  settings,
+  customerId,
+  typed,
+  onChange,
+}: {
+  settings: SalesAssistSettings | undefined;
+  customerId: string | undefined;
+  typed: string | boolean | undefined;
+  onChange: (value: string) => void;
+}) {
+  const saved = settings && customerId ? ownAlertDays(settings, customerId) : "";
+  const paused = Boolean(customerId && settings?.customers[customerId]?.paused);
+  return (
+    <div className="space-y-2">
+      <Label htmlFor="record-reminder_days">{fieldLabels["reminder_days"]}</Label>
+      <Input
+        id="record-reminder_days"
+        type="number"
+        min="1"
+        step="1"
+        disabled={!settings}
+        placeholder={settings ? String(settings.default_days) : "Loading…"}
+        value={typeof typed === "string" ? typed : saved}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <p className="text-[10px] text-muted-foreground">
+        {paused
+          ? "Reminders for this customer are paused in Sales Assist."
+          : `Blank uses your common setting${settings ? ` (${settings.default_days} days)` : ""}.`}
+      </p>
+    </div>
+  );
+}
+
 function renderEntityForm(
   entity: StockbookEntity,
   form: FormValues,
@@ -1467,6 +1547,7 @@ function renderEntityForm(
   options: LocationOptions | undefined,
   editing: boolean,
   showContacts = true,
+  reminderDays: ReactNode = null,
 ) {
   const textField = (
     key: string,
@@ -1705,6 +1786,7 @@ function renderEntityForm(
           <div className="grid gap-4 sm:grid-cols-2">
             {textField("credit_days", { type: "number", min: "0", step: "1", placeholder: "0" })}
             {textField("credit_limit", { type: "number", min: "0", step: "1", placeholder: "0" })}
+            {reminderDays}
             {selectField(
               "default_salesman",
               [

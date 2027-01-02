@@ -20,6 +20,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { ItemColourStock } from "@/components/stockbook-colours";
 import { contactText } from "@/lib/stockbook-contacts";
 import { useOwnerUnlocked } from "@/hooks/use-owner-unlocked";
+import { useSalesAssistSettings } from "@/hooks/use-sales-assist-settings";
+import { alertText } from "@/lib/stockbook-sales-assist";
 import { ContactLockButton } from "@/components/stockbook-contact-lock";
 import { supabase } from "@/integrations/supabase/client";
 import {
@@ -81,6 +83,7 @@ export function StockbookRecordDetail({
 }) {
   const party = entity === "customers" || entity === "suppliers";
   const unlocked = useOwnerUnlocked();
+  const reminders = useSalesAssistSettings(entity === "customers").settings;
   const showContacts = !party || unlocked;
   const detail = useQuery({
     queryKey: ["stockbook", "detail", entity, recordId],
@@ -334,6 +337,12 @@ export function StockbookRecordDetail({
                       label="Credit terms"
                       value={`${formatIndianNumber(valueNumber(record["credit_days"]))} days`}
                     />
+                    {reminders && (
+                      <DetailLine
+                        label="No-order reminder"
+                        value={alertText(reminders, recordId)}
+                      />
+                    )}
                     <DetailLine label="Default salesman" value={salesmanName || "Not assigned"} />
                   </>
                 )}

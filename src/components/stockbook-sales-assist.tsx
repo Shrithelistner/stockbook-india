@@ -43,6 +43,7 @@ import {
   itemBuyers,
   MAX_NOTES_PER_CUSTOMER,
   reorderStatus,
+  withAlertDays,
   type SalesAssistSettings,
 } from "@/lib/stockbook-sales-assist";
 import {
@@ -594,7 +595,7 @@ function CustomerPanel({
   const canWhatsapp = Boolean(whatsappNumber(row.customer.phone));
   const sales = statement.filter((l) => l.description.startsWith("Sale")).reverse();
 
-  const setAlert = (next: { days?: number | undefined; paused?: boolean }) =>
+  const setAlert = (next: { paused: boolean }) =>
     onSave((s) => ({ ...s, customers: { ...s.customers, [id]: { ...s.customers[id], ...next } } }));
 
   return (
@@ -805,9 +806,7 @@ function CustomerPanel({
             size="sm"
             variant="outline"
             disabled={saving}
-            onClick={() =>
-              setAlert({ days: Number(days) > 0 ? Math.round(Number(days)) : undefined })
-            }
+            onClick={() => onSave((s) => withAlertDays(s, id, days))}
           >
             Save
           </Button>
