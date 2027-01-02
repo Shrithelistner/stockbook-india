@@ -43,6 +43,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
+import { AddedBy } from "@/components/stockbook-added-by";
 import { supabase } from "@/integrations/supabase/client";
 import { SupplierLedgerSheet } from "@/components/stockbook-supplier-ledger";
 import type { Tables, Json } from "@/integrations/supabase/types";
@@ -765,6 +766,7 @@ export function PurchasesPage({
                   {p.notes && (
                     <p className="mt-2 truncate text-xs text-muted-foreground">{p.notes}</p>
                   )}
+                  <AddedBy rows={[p]} className="mt-2" />
                 </div>
               </div>
               <div>
@@ -1176,6 +1178,7 @@ export function PurchasesPage({
                     {formatIndianNumber(num(active.exchange_rate))} · Split by{" "}
                     {active.allocation_method}
                   </p>
+                  <AddedBy rows={[active]} />
                   {active.notes && (
                     <p className="whitespace-pre-wrap rounded-xl border p-4 text-sm">
                       {active.notes}
@@ -1229,6 +1232,7 @@ export function PurchasesPage({
                           {c.allocation_method}
                         </p>
                         <p className="mt-1">{c.notes || "Later bill"}</p>
+                        <AddedBy rows={[c]} className="mt-1" />
                       </div>
                     ))}
                   </section>
@@ -1250,6 +1254,7 @@ export function PurchasesPage({
                             {p.deleted_at ? " · Deleted" : ""}
                           </p>
                           <p className="mt-1 text-muted-foreground">{p.notes}</p>
+                          <AddedBy rows={[p]} className="mt-1" />
                         </div>
                         {(owner ||
                           canChangeEntry(

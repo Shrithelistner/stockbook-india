@@ -1,18 +1,13 @@
 import type { ReactNode } from "react";
 import { Archive, Pencil, Printer, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { AddedBy } from "@/components/stockbook-added-by";
 import { LrQuickAdd } from "@/components/stockbook-lr";
 import { Button } from "@/components/ui/button";
 import { formatIndianNumber, formatRupees } from "@/lib/stockbook";
 import { colourText } from "@/lib/stockbook-colours";
 import { periodOf } from "@/lib/stockbook-analytics";
-import {
-  chargeLabels,
-  entryAmount,
-  indiaToday,
-  isMoneyOnly,
-  type EntryKind,
-} from "@/lib/stockbook-entries";
+import { chargeLabels, entryAmount, isMoneyOnly, type EntryKind } from "@/lib/stockbook-entries";
 import { bestBillNo, billSummary, type EntryGroup } from "@/lib/stockbook-entry-bills";
 import { entryNames, kindLabel, type EntryWithNames } from "@/lib/stockbook-entry-data";
 import { printInvoice } from "@/lib/stockbook-invoice-print";
@@ -20,7 +15,6 @@ import { printInvoice } from "@/lib/stockbook-invoice-print";
 const dateLabel = (date: string) => periodOf(date, "day").label;
 type CardProps = {
   group: EntryGroup<EntryWithNames>;
-  own: boolean;
   canEdit: boolean;
   canDelete: boolean;
   canEnterLr: boolean;
@@ -73,7 +67,7 @@ function Actions({
 }
 
 function BillCard(props: CardProps) {
-  const { group, own, canEdit, onUseBillNo } = props;
+  const { group, canEdit, onUseBillNo } = props;
   const first = group.rows[0]!;
   const bill = billSummary(group.rows);
   const deleted = Boolean(first.deleted_at);
@@ -92,7 +86,6 @@ function BillCard(props: CardProps) {
           <p className="text-xs font-bold uppercase tracking-wide text-primary">
             {bill.goods.length ? "Sale" : "Bill charges"}
             {billNo && ` · Bill ${billNo}`}
-            {own && " · Your entry"}
             {deleted && " · Deleted"}
           </p>
           <p className="mt-1 font-semibold">{party}</p>
@@ -152,7 +145,7 @@ function BillCard(props: CardProps) {
         )}
       </div>
       {notes && <p className="mt-2 text-sm text-muted-foreground">{notes}</p>}
-      <Recorded row={first} />
+      <AddedBy rows={group.rows} className="mt-2" />
       {bill.billNos.length > 1 && !deleted && (
         <div className="mt-3 rounded-lg bg-secondary p-3 text-xs">
           <p>
@@ -199,15 +192,6 @@ function BillCard(props: CardProps) {
   );
 }
 
-function Recorded({ row }: { row: EntryWithNames }) {
-  if (row.entry_date === indiaToday(Date.parse(row.created_at))) return null;
-  return (
-    <p className="mt-1 text-xs text-muted-foreground">
-      Recorded {new Date(row.created_at).toLocaleString("en-IN")}
-    </p>
-  );
-}
-
 /** What a payment, discount or balance adjustment did, in plain words. */
 function moneyEffect(row: EntryWithNames) {
   if (row.kind === "payments") return row.direction === "in" ? "Received" : "Paid";
@@ -235,7 +219,6 @@ function SingleCard(props: CardProps) {
         <div className="min-w-0">
           <p className="text-xs font-bold uppercase tracking-wide text-primary">
             {kindLabel(row.kind)}
-            {props.own && " · Your entry"}
             {row.deleted_at && " · Deleted"}
           </p>
           {names && <p className="mt-1 font-semibold">{names}</p>}
@@ -257,7 +240,7 @@ function SingleCard(props: CardProps) {
             <p className="mt-1 text-xs text-muted-foreground">{colourText(row.colours)}</p>
           )}
           {row.notes && <p className="mt-1 text-sm">{row.notes}</p>}
-          <Recorded row={row} />
+          <AddedBy rows={[row]} className="mt-1" />
           {row.kind === "purchases" && (
             <p className="mt-1 text-xs text-muted-foreground">
               Landed expense: {formatRupees(row.landed_expense)} · Landed cost per unit:{" "}
